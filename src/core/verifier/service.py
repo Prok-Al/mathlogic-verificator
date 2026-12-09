@@ -189,7 +189,8 @@ def _parse_inputs(function: Function, inputs: Mapping[str, str]) -> dict[str, Va
         diagnostics.append(Diagnostic(f"У функции '{function.name}' нет параметра '{name}'"))
     for param in function.params:
         if param.name not in inputs:
-            diagnostics.append(Diagnostic(f"Не задано значение параметра '{param.name}'", param.span))
+            message = f"Не задано значение параметра '{param.name}'"
+            diagnostics.append(Diagnostic(message, param.span))
             continue
         try:
             values[param.name] = parse_value(inputs[param.name], param.type)
