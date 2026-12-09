@@ -28,6 +28,7 @@ from core.typecheck.service import TypeChecker
 from core.vc.models import VcKind, VerificationCondition
 from core.vc.service import VcGenerator
 from core.verifier import service as verifier_module
+from core.verifier.schemas import Status
 from core.verifier.service import VerifierService, aggregate_status
 from core.wp.service import WpCalculator
 
@@ -232,8 +233,8 @@ def test_unknown_solver_is_raised() -> None:
         (["unknown", "failed"], "failed"),
     ],
 )
-def test_aggregate_status(statuses: list[str], expected: str) -> None:
-    assert aggregate_status(statuses) == expected  # type: ignore[arg-type]
+def test_aggregate_status(statuses: list[Status], expected: Status) -> None:
+    assert aggregate_status(statuses) == expected
 
 
 def test_run_reports_outputs() -> None:
