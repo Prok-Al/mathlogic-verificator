@@ -1,7 +1,3 @@
----
-inclusion: manual
----
-
 # Добавление нового пакета в workspace
 
 В проекте два вида пакетов в `src/`:
@@ -12,7 +8,7 @@ inclusion: manual
 
 1. **Имя пакета ДОЛЖНО совпадать с именем директории**: `src/<name>/` = имя пакета в `pyproject.toml`.
 2. **НЕ создавай отдельные Dockerfile**: используй общий `common/Dockerfile.service`.
-3. **НЕ синхронизируй зависимости**: пользователь сам делает `uv lock` и синхронизацию (см. #[[file:.kiro/steering/deps.md]]).
+3. **НЕ синхронизируй зависимости**: пользователь сам делает `uv lock` и синхронизацию (см. `.agents/rules/deps.md`).
 4. **Точка входа приложения**: `uv run python -m <name>.main`.
 
 ## Шаг 1: Структура директории
@@ -62,7 +58,7 @@ target "<name>" {
       - <<: *watch-shared
 ```
 
-Подробнее: #[[file:.kiro/steering/docker.md]].
+Подробнее: `.agents/rules/docker.md`.
 
 ## Шаг 4: Проверка
 

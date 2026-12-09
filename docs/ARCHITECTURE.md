@@ -49,7 +49,7 @@ mathlogic-verificator/
 │   └── Dockerfile.service
 ├── .github/workflows/ci.yml
 ├── AGENTS.md
-├── .kiro/steering/           # правила оформления кода
+├── .agents/rules/           # правила оформления кода
 ├── docs/
 ├── examples/                 # библиотека программ
 │   ├── expected.toml

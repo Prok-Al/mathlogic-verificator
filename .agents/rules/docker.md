@@ -1,8 +1,3 @@
----
-inclusion: fileMatch
-fileMatchPattern: 'docker*'
----
-
 # Правила работы с Docker
 
 Правила работы с Docker экосистемой в проекте. В контейнер собирается только `api` (вместе с собранным фронтендом и ядром `core`); `shared` и `core` входят в базовый образ, `cli` в Docker не нужен.
