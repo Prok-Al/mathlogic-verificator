@@ -1,5 +1,12 @@
-from dishka import AsyncContainer, Container, Provider, Scope, make_async_container, make_container
-from dishka import provide
+from dishka import (
+    AsyncContainer,
+    Container,
+    Provider,
+    Scope,
+    make_async_container,
+    make_container,
+    provide,
+)
 
 from core.interpreter.service import Interpreter
 from core.library.repository import ProgramRepository
