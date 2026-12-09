@@ -49,7 +49,7 @@ mathlogic-verificator/
 │   └── Dockerfile.service
 ├── .github/workflows/ci.yml
 ├── AGENTS.md
-├── .kiro/steering/           # правила оформления кода
+├── .agents/rules/           # правила оформления кода
 ├── docs/
 ├── examples/                 # библиотека программ
 │   ├── expected.toml
@@ -72,6 +72,7 @@ mathlogic-verificator/
     │   ├── pyproject.toml
     │   ├── lang/             # Прокопьев
     │   │   ├── models.py     # AST, Span, Type
+    │   │   ├── builders.py   # conjoin, implies, negate
     │   │   ├── printer.py    # AST → текст (ASCII / Unicode)
     │   │   └── exceptions.py # VerificatorError, Diagnostic
     │   ├── parser/           # Беспалов Г.
@@ -90,8 +91,10 @@ mathlogic-verificator/
     │   │   ├── simplifier.py
     │   │   └── service.py    # VcGenerator
     │   ├── solvers/
-    │   │   ├── base.py       # Solver (ABC)
+    │   │   ├── base.py       # Solver (ABC), SmtLibExporter
     │   │   ├── models.py     # Verdict, Value
+    │   │   ├── registry.py   # SolverRegistry
+    │   │   ├── exceptions.py # UnknownSolverError
     │   │   ├── z3/           # Беспалов Г.
     │   │   │   ├── translator.py
     │   │   │   ├── axioms.py
@@ -109,9 +112,11 @@ mathlogic-verificator/
     │   │   └── service.py    # Interpreter
     │   ├── library/          # Прокопьев
     │   │   ├── models.py     # ExampleProgram
+    │   │   ├── exceptions.py
     │   │   └── repository.py # ProgramRepository
     │   └── verifier/         # Прокопьев
-    │       ├── schemas.py    # VerificationReport и др. (pydantic)
+    │       ├── schemas.py    # VerificationReport, RunReport (pydantic)
+    │       ├── exceptions.py # UnknownFunctionError
     │       ├── service.py    # VerifierService
     │       └── dependencies.py   # dishka-провайдеры
     ├── cli/                  # Тарасов
@@ -120,6 +125,7 @@ mathlogic-verificator/
     └── api/                  # Прокопьев
         ├── pyproject.toml
         ├── main.py
+        ├── schemas.py
         └── routes.py
 ```
 
@@ -418,16 +424,19 @@ class Interpreter:
 | parser | `ParserService` | `parse(source: str) -> Program` |
 | typecheck | `TypeChecker` | `check(program: Program) -> None` |
 | typecheck | | `infer_type(expr: Expr, env: dict[str, Type]) -> Type` |
-| wp | `WpCalculator` | `wp(command: Command, post: Expr) -> WpResult` |
+| wp | `WpCalculator` | `wp(command: Command, post: Expr, function: str) -> WpResult` |
 | wp | | `substitute(expr: Expr, name: str, replacement: Expr) -> Expr` |
 | vc | `VcGenerator` | `generate(function: Function) -> list[VerificationCondition]` |
 | solvers | `Z3Solver`, `DpllSolver` | `check(vc, env) -> Verdict` |
 | interpreter | `Interpreter` | `run(function, inputs) -> ExecutionResult` |
 | interpreter | | `parse_value(text: str, type: Type) -> Value`, `format_value(value: Value) -> str` |
-| library | `ProgramRepository` | `list() -> list[ExampleProgram]`, `get(id: str) -> ExampleProgram` |
-| verifier | `VerifierService` | `verify(source: str, solver: str) -> VerificationReport` |
+| library | `ProgramRepository` | `list_all() -> list[ExampleProgram]`, `get(example_id: str) -> ExampleProgram` |
+| solvers | `SolverRegistry` | `get(name: str) -> Solver`, `names() -> list[str]` |
+| verifier | `VerifierService` | `verify(source: str, solver: str) -> VerificationReport`, `run(source: str, function_name: str, inputs: Mapping[str, str]) -> RunReport` |
 
-`WpResult` содержит `formula: Expr` и `conditions: list[VerificationCondition]` (VC циклов, собранные по ходу).
+`WpResult` содержит `formula: Expr` и `conditions: list[VerificationCondition]` (VC циклов, собранные по ходу). Параметр `function` нужен для `id` условий.
+
+Вспомогательные конструкторы формул лежат в `core/lang/builders.py`: `conjoin` (пустой список даёт `true`), `implies`, `negate`, константы `TRUE` и `FALSE`. Печать формул: `core/lang/printer.py`, `to_text(expr, unicode=True)`; результат всегда разбирается парсером обратно.
 
 ### 3.7 Отчёт: `core/verifier/schemas.py` (pydantic)
 
@@ -480,7 +489,23 @@ class VerificationReport(BaseModel):
     solver: str
     functions: list[FunctionReport]
     errors: list[DiagnosticSchema]
+
+
+class ViolationSchema(BaseModel):
+    kind: ViolationKind
+    message: str
+    span: SpanSchema | None
+
+
+class RunReport(BaseModel):
+    function: str
+    outputs: dict[str, str]
+    violation: ViolationSchema | None
+    steps: int
+    errors: list[DiagnosticSchema]
 ```
+
+Пример заполненного отчёта для разработки интерфейса: `examples/mock-report.json`.
 
 Значения в `counterexample` и `explanation` уже отформатированы в строки через `format_value` (`"3/4"`, `"[1, 0, -2]"`, `"true"`).
 
@@ -493,13 +518,14 @@ class VerificationReport(BaseModel):
 | GET | `/api/examples` | | `list[ExampleSummary]` |
 | GET | `/api/examples/{id}` | | `ExampleProgram` (с исходником) |
 | POST | `/api/verify` | `{source: str, solver: "z3" \| "dpll"}` | `VerificationReport` |
-| POST | `/api/run` | `{source: str, function: str, inputs: dict[str, str]}` | `RunResult` |
+| POST | `/api/run` | `{source: str, function: str, inputs: dict[str, str]}` | `RunReport` |
+| GET | `/api/health` | | `{status: "ok"}` |
 
 Собранный фронтенд раздаётся тем же процессом FastAPI как статика, поэтому на демо работает один контейнер.
 
 ## 5. Внедрение зависимостей
 
-`core/verifier/dependencies.py` содержит dishka-провайдер, который собирает `ParserService`, `TypeChecker`, `VcGenerator`, оба решателя (в виде реестра `name → Solver`), `Interpreter`, `ProgramRepository` и `VerifierService`. `cli` и `api` только создают контейнер и запрашивают `VerifierService`. Остальные модули ядра о dishka не знают: зависимости приходят через конструктор.
+`core/verifier/dependencies.py` содержит dishka-провайдер, который собирает `ParserService`, `TypeChecker`, `VcGenerator`, оба решателя (в виде реестра `name → Solver`), `Interpreter`, `ProgramRepository` и `VerifierService`. `cli` создаёт контейнер через `create_container()`, `api` через `create_async_container()`, и оба запрашивают `VerifierService`. Остальные модули ядра о dishka не знают: зависимости приходят через конструктор.
 
 ## 6. Конфигурация: `src/shared/config.py`
 
@@ -510,6 +536,11 @@ class VerificationReport(BaseModel):
 | `quantifier_check_range` | `32` | Радиус перебора при проверке кванторов в интерпретаторе |
 | `model_poly_max_len` | `16` | Сколько коэффициентов многочлена показывать в контрпримере |
 | `examples_dir` | `examples` | Каталог библиотеки программ |
+| `frontend_dist` | `frontend/dist` | Собранный фронтенд, раздаётся API |
+| `api_host` | `127.0.0.1` | Адрес HTTP API |
+| `api_port` | `8000` | Порт HTTP API |
+
+Все параметры переопределяются переменными окружения с префиксом `VERIFICATOR_` (например, `VERIFICATOR_Z3_TIMEOUT_MS=10000`) или файлом `.env`.
 
 ## 7. Ключевые решения и их причины
 

@@ -1,0 +1,10 @@
+FROM base
+
+ARG SERVICE_NAME
+ENV SERVICE_NAME=${SERVICE_NAME}
+
+WORKDIR /app
+COPY src/ /app/
+COPY examples/ /app/examples/
+
+CMD ["sh", "-c", "python -m ${SERVICE_NAME}.main"]

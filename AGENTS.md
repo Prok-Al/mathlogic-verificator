@@ -1,13 +1,13 @@
 # Правила для автоматизированных помощников
 
-Полные правила лежат в `.kiro/steering/`. Перед любой работой прочитай:
+Полные правила лежат в `.agents/rules/`. Перед любой работой прочитай:
 
-1. `.kiro/steering/main-rules.md`: стиль, архитектура, структура проекта.
-2. `.kiro/steering/project.md`: правила именно этого проекта (контракты, границы модулей, семантика).
-3. `.kiro/steering/comments.md`: комментарии и docstring'и.
-4. `.kiro/steering/idea-suggestion.md`: сначала обсуждение, потом код.
-5. `.kiro/steering/deps.md`: зависимости не синхронизировать.
-6. `.kiro/steering/docker.md` и `.kiro/steering/add-package.md`: только при работе с Docker или новыми пакетами.
+1. `.agents/rules/main-rules.md`: стиль, архитектура, структура проекта.
+2. `.agents/rules/project.md`: правила именно этого проекта (контракты, границы модулей, семантика).
+3. `.agents/rules/comments.md`: комментарии и docstring'и.
+4. `.agents/rules/idea-suggestion.md`: сначала обсуждение, потом код.
+5. `.agents/rules/deps.md`: зависимости не синхронизировать.
+6. `.agents/rules/docker.md` и `.agents/rules/add-package.md`: только при работе с Docker или новыми пакетами.
 
 Источники правды: `docs/LANGUAGE.md` (язык), `docs/ARCHITECTURE.md` (контракты), `docs/tasks/<фамилия>.md` (задача пользователя).
 

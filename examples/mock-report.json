@@ -1,0 +1,142 @@
+{
+  "solver": "z3",
+  "errors": [],
+  "functions": [
+    {
+      "name": "gcd",
+      "status": "proved",
+      "duration_ms": 41,
+      "conditions": [
+        {
+          "id": "gcd/entry",
+          "kind": "entry",
+          "description": "Предусловие влечёт слабейшее предусловие тела",
+          "span": {
+            "line": 1,
+            "column": 1,
+            "end_line": 3,
+            "end_column": 33
+          },
+          "formula": "a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) → a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) ∧ gcd(a, b) == gcd(a, b)",
+          "smtlib": "(declare-const a Int)\n(declare-const b Int)\n(assert (not (=> (and (>= a 0) (>= b 0)) true)))\n(check-sat)",
+          "status": "proved",
+          "counterexample": null,
+          "reason": null,
+          "explanation": null
+        },
+        {
+          "id": "gcd/loop@7/preserve",
+          "kind": "loop_preserve",
+          "description": "Инвариант цикла (строка 7) сохраняется телом",
+          "span": {
+            "line": 7,
+            "column": 3,
+            "end_line": 7,
+            "end_column": 17
+          },
+          "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ y ≠ 0 → y ≥ 0 ∧ x % y ≥ 0 ∧ (y > 0 ∨ x % y > 0) ∧ gcd(y, x % y) == gcd(a, b)",
+          "smtlib": null,
+          "status": "proved",
+          "counterexample": null,
+          "reason": null,
+          "explanation": null
+        },
+        {
+          "id": "gcd/loop@7/exit",
+          "kind": "loop_exit",
+          "description": "Инвариант и условие выхода из цикла (строка 7) влекут постусловие",
+          "span": {
+            "line": 7,
+            "column": 3,
+            "end_line": 7,
+            "end_column": 17
+          },
+          "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ ¬(y ≠ 0) → x > 0 ∧ x == gcd(a, b)",
+          "smtlib": null,
+          "status": "proved",
+          "counterexample": null,
+          "reason": null,
+          "explanation": null
+        }
+      ]
+    },
+    {
+      "name": "gcd_broken",
+      "status": "failed",
+      "duration_ms": 18,
+      "conditions": [
+        {
+          "id": "gcd_broken/entry",
+          "kind": "entry",
+          "description": "Предусловие влечёт слабейшее предусловие тела",
+          "span": {
+            "line": 1,
+            "column": 1,
+            "end_line": 3,
+            "end_column": 33
+          },
+          "formula": "a ≥ 0 ∧ b ≥ 0 → a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) ∧ gcd(a, b) == gcd(a, b)",
+          "smtlib": null,
+          "status": "failed",
+          "counterexample": {
+            "a": "0",
+            "b": "0",
+            "r": "0",
+            "x": "0",
+            "y": "0",
+            "t": "0"
+          },
+          "reason": null,
+          "explanation": {
+            "inputs": {
+              "a": "0",
+              "b": "0"
+            },
+            "outputs": {},
+            "message": "Инвариант цикла не выполнен при входе в цикл: x > 0 ∨ y > 0",
+            "span": {
+              "line": 8,
+              "column": 15,
+              "end_line": 8,
+              "end_column": 51
+            }
+          }
+        },
+        {
+          "id": "gcd_broken/loop@7/preserve",
+          "kind": "loop_preserve",
+          "description": "Инвариант цикла (строка 7) сохраняется телом",
+          "span": {
+            "line": 7,
+            "column": 3,
+            "end_line": 7,
+            "end_column": 17
+          },
+          "formula": "…",
+          "smtlib": null,
+          "status": "proved",
+          "counterexample": null,
+          "reason": null,
+          "explanation": null
+        },
+        {
+          "id": "gcd_broken/loop@7/exit",
+          "kind": "loop_exit",
+          "description": "Инвариант и условие выхода из цикла (строка 7) влекут постусловие",
+          "span": {
+            "line": 7,
+            "column": 3,
+            "end_line": 7,
+            "end_column": 17
+          },
+          "formula": "…",
+          "smtlib": null,
+          "status": "unknown",
+          "counterexample": null,
+          "reason": "timeout",
+          "explanation": null
+        }
+      ]
+    }
+  ]
+}

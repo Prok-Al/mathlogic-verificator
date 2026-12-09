@@ -1,7 +1,3 @@
----
-inclusion: always
----
-
 # Code Documentation Guidelines
 
 ## Comments

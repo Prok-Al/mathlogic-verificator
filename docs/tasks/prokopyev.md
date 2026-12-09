@@ -8,16 +8,16 @@
 
 ## Д1: каркас и контракты (блокирует всех, сделать до вечера)
 
-- [ ] Корневой `pyproject.toml`: uv workspace (`src/shared`, `src/core`, `src/cli`, `src/api`), ruff (включая isort с `known-first-party`), mypy (strict для `core`), pytest.
-- [ ] Пакеты с `pyproject.toml`: `shared` (pydantic-settings), `core` (lark, z3-solver, pydantic, dishka), `cli` (typer, rich), `api` (fastapi, uvicorn).
-- [ ] `core/lang/models.py` строго по ARCHITECTURE.md, раздел 3.1, с методом `Function.env()`.
-- [ ] `core/lang/exceptions.py`, `core/lang/printer.py` (`to_text(expr, unicode: bool = True) -> str`, минимум скобок по приоритетам).
-- [ ] Заглушки контрактов: `vc/models.py`, `solvers/base.py`, `solvers/models.py`, `interpreter/models.py`, `verifier/schemas.py`.
-- [ ] Пустые классы сервисов с правильными сигнатурами и `NotImplementedError`, чтобы у всех сразу работали импорты.
-- [ ] `shared/config.py` с параметрами из раздела 6.
-- [ ] `.github/workflows/ci.yml`: `ruff check`, `ruff format --check`, `mypy`, `pytest`; шаг `python -m cli.main examples` включить с Д5.
-- [ ] `Makefile`, `common/Dockerfile.base`, `common/Dockerfile.service`, `docker-bake.hcl`, `docker-compose.yml` (сервис `api`).
-- [ ] `examples/mock-report.json`: пример `VerificationReport` для фронтенда (один доказанный gcd, один опровергнутый с контрпримером и `explanation`).
+- [x] Корневой `pyproject.toml`: uv workspace (`src/shared`, `src/core`, `src/cli`, `src/api`), ruff (включая isort с `known-first-party`), mypy (strict для `core`), pytest.
+- [x] Пакеты с `pyproject.toml`: `shared` (pydantic-settings), `core` (lark, z3-solver, pydantic, dishka), `cli` (typer, rich), `api` (fastapi, uvicorn).
+- [x] `core/lang/models.py` строго по ARCHITECTURE.md, раздел 3.1, с методом `Function.env()`.
+- [x] `core/lang/exceptions.py`, `core/lang/printer.py` (`to_text(expr, unicode: bool = True) -> str`, минимум скобок по приоритетам).
+- [x] Заглушки контрактов: `vc/models.py`, `solvers/base.py`, `solvers/models.py`, `interpreter/models.py`, `verifier/schemas.py`.
+- [x] Пустые классы сервисов с правильными сигнатурами и `NotImplementedError`, чтобы у всех сразу работали импорты.
+- [x] `shared/config.py` с параметрами из раздела 6.
+- [x] `.github/workflows/ci.yml`: `ruff check`, `ruff format --check`, `mypy`, `pytest`; шаг `python -m cli.main examples` включить с Д5.
+- [x] `Makefile`, `common/Dockerfile.base`, `common/Dockerfile.service`, `docker-bake.hcl`, `docker-compose.yml` (сервис `api`).
+- [x] `examples/mock-report.json`: пример `VerificationReport` для фронтенда (один доказанный gcd, один опровергнутый с контрпримером и `explanation`).
 
 ## Д2–Д3: фронтенд и API
 
@@ -33,13 +33,13 @@
 - [ ] Карточка контрпримера: значения переменных; для VC цикла пометка «произвольное состояние на итерации»; кнопка «Запустить с этими значениями».
 - [ ] Панель «Запустить»: поля ввода по параметрам выбранной функции, результат или нарушение.
 - [ ] Ошибки парсера и типов: маркеры Monaco (`setModelMarkers`).
-- [ ] `src/api`: эндпоинты из раздела 4 на заглушках, раздача `frontend/dist` как статики.
+- [x] `src/api`: эндпоинты из раздела 4 на заглушках, раздача `frontend/dist` как статики.
 
 ## Д4: ядро интеграции
 
-- [ ] `core/library`: `ExampleProgram`, `ProgramRepository` (чтение `examples/expected.toml`).
-- [ ] `core/verifier/service.py`: parse → typecheck → для каждой функции generate → check каждого VC → для `Failed` с `kind == ENTRY` прогон интерпретатора на значениях параметров из модели → сборка `VerificationReport`. Ошибки парсера и типов попадают в `errors`, а не в исключение.
-- [ ] `core/verifier/dependencies.py`: dishka-провайдер, реестр решателей.
+- [x] `core/library`: `ExampleProgram`, `ProgramRepository` (чтение `examples/expected.toml`).
+- [x] `core/verifier/service.py`: parse → typecheck → для каждой функции generate → check каждого VC → для `Failed` с `kind == ENTRY` прогон интерпретатора на значениях параметров из модели → сборка `VerificationReport`. Ошибки парсера и типов попадают в `errors`, а не в исключение.
+- [x] `core/verifier/dependencies.py`: dishka-провайдер, реестр решателей.
 - [ ] Ревью и мерж PR всех участников.
 
 ## Д5: интеграция

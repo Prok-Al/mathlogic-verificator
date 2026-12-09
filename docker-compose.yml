@@ -1,0 +1,28 @@
+x-common-service: &common-service
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+
+x-watch-shared: &watch-shared
+  path: ./src/shared
+  action: sync+restart
+  target: /app/shared
+
+services:
+  api:
+    <<: *common-service
+    image: mathlogic-verificator-api:latest
+    ports:
+      - "8000:8000"
+    environment:
+      VERIFICATOR_API_HOST: 0.0.0.0
+    develop:
+      watch:
+        - path: ./src/api
+          action: sync+restart
+          target: /app/api
+        - path: ./src/core
+          action: sync+restart
+          target: /app/core
+        - <<: *watch-shared
