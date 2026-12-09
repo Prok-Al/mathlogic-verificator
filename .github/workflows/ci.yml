@@ -9,17 +9,20 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
       - name: Install
         run: uv sync --all-packages
       - name: Lint
-        run: uv run ruff check
+        run: python3 .github/scripts/annotate.py "ruff check" -- uv run ruff check
       - name: Format
-        run: uv run ruff format --check
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/annotate.py "ruff format" -- uv run ruff format --diff
       - name: Type check
-        run: uv run mypy src
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/annotate.py "mypy" -- uv run mypy src
       - name: Tests
-        run: uv run pytest
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/annotate.py "pytest" -- uv run pytest -q --tb=short
