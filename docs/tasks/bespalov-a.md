@@ -64,7 +64,7 @@ class WpResult:
     conditions: list[VerificationCondition]
 
 class WpCalculator:
-    def wp(self, command: Command, post: Expr) -> WpResult: ...
+    def wp(self, command: Command, post: Expr, function: str) -> WpResult: ...
 ```
 
 Строго по таблице LANGUAGE.md 6.5:
@@ -80,7 +80,7 @@ class VcGenerator:
     def generate(self, function: Function) -> list[VerificationCondition]: ...
 ```
 
-- [ ] VC входа: `conj(requires) → wp(body, conj(ensures))`.
+- [ ] VC входа: `conj(requires) → wp(body, conj(ensures))`. Конъюнкцию, импликацию и отрицание строй через `core/lang/builders.py`.
 - [ ] Плюс все VC циклов. Порядок: вход, затем циклы в порядке строк.
 - [ ] `id`, `span`, `description` строго по ARCHITECTURE.md 3.3 (описания по-русски).
 - [ ] `simplifier.py`: `simplify(expr) -> Expr`. Минимум: свёртка `true`/`false` в `∧ ∨ ¬ → ↔`, `¬¬P → P`, `P → true → true`, `true → P → P`, уплощение вложенных `∧`/`∨`, удаление дубликатов конъюнктов. Применяется к каждому VC перед возвратом.
