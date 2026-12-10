@@ -1,7 +1,18 @@
+from decimal import Decimal
+from fractions import Fraction
+from math import ceil
+from time import monotonic
+
+import z3
+
 from core.lang.models import Type
 from core.solvers.base import Solver
-from core.solvers.models import Verdict
+from core.solvers.models import Failed, Proved, Unknown, Value, Verdict
+from core.solvers.z3.axioms import gcd_rules, missing_gcd_facts, quantified_gcd_rules
+from core.solvers.z3.translator import PolyTerm, Term, Translator
 from core.vc.models import VerificationCondition
+
+MAX_MODEL_REFINEMENTS = 64
 
 
 class Z3Solver(Solver):
@@ -12,7 +23,88 @@ class Z3Solver(Solver):
         self._poly_max_len = poly_max_len
 
     def check(self, vc: VerificationCondition, env: dict[str, Type]) -> Verdict:
-        raise NotImplementedError
+        solver, translator = self._problem(vc, env)
+        return self._solve(solver, translator)
+
+    def _solve(self, solver: z3.Solver, translator: Translator) -> Verdict:
+        deadline = monotonic() + self._timeout_ms / 1_000 if self._timeout_ms else None
+        for _ in range(MAX_MODEL_REFINEMENTS + 1):
+            if deadline is not None:
+                remaining_ms = ceil((deadline - monotonic()) * 1_000)
+                if remaining_ms <= 0:
+                    return Unknown("timeout")
+                solver.set(timeout=remaining_ms)
+
+            result = solver.check()
+            if result == z3.unsat:
+                return Proved()
+            if result == z3.unknown:
+                return Unknown(solver.reason_unknown())
+            model = solver.model()
+            if not translator.has_quantified_gcd:
+                facts = missing_gcd_facts(model, translator.gcd, translator.ground_gcd_calls)
+                if facts:
+                    solver.add(*facts)
+                    continue
+
+            counterexample = self._counterexample(model, translator)
+            if counterexample is None:
+                return Unknown("Z3 вернул алгебраическое значение для рациональной переменной")
+            return Failed(counterexample)
+        return Unknown("Не удалось уточнить модель НОД за отведённое число шагов")
 
     def to_smtlib(self, vc: VerificationCondition, env: dict[str, Type]) -> str:
-        raise NotImplementedError
+        solver, translator = self._problem(vc, env)
+        if translator.ground_gcd_calls and not translator.has_quantified_gcd:
+            self._solve(solver, translator)
+        return str(solver.to_smt2())
+
+    @staticmethod
+    def _problem(vc: VerificationCondition, env: dict[str, Type]) -> tuple[z3.Solver, Translator]:
+        context = z3.Context()
+        translator = Translator(context, env)
+        solver = z3.Solver(ctx=context)
+        solver.add(*translator.assumptions(), z3.Not(translator.formula(vc.formula)))
+        if translator.has_quantified_gcd:
+            solver.add(quantified_gcd_rules(translator.gcd))
+        else:
+            solver.add(
+                *(
+                    gcd_rules(translator.gcd, *call.children())
+                    for call in translator.ground_gcd_calls
+                )
+            )
+
+        return solver, translator
+
+    def _counterexample(
+        self, model: z3.ModelRef, translator: Translator
+    ) -> dict[str, Value] | None:
+        values = {}
+        for name, term in translator.variables.items():
+            value = self._value(model, term)
+            if value is None:
+                return None
+            values[name] = value
+        return values
+
+    def _value(self, model: z3.ModelRef, term: Term) -> Value | None:
+        if isinstance(term, PolyTerm):
+            length = _integer(model.eval(term.length, model_completion=True))
+            return [
+                _integer(model.eval(z3.Select(term.coefficients, index), model_completion=True))
+                for index in range(min(length, self._poly_max_len))
+            ]
+
+        value = model.eval(term, model_completion=True)
+        if z3.is_bool(value):
+            return bool(z3.is_true(value))
+        if z3.is_int_value(value):
+            return _integer(value)
+        if z3.is_rational_value(value):
+            return Fraction(_integer(value.numerator()), _integer(value.denominator()))
+        return None
+
+
+def _integer(value: z3.IntNumRef) -> int:
+    return int(Decimal(value.as_string()))

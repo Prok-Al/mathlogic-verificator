@@ -1,0 +1,104 @@
+start: function+
+function: _FUNCTION IDENT _LPAR params _RPAR _RETURNS _LPAR params _RPAR specs function_body
+params: [param (_COMMA param)*]
+param: IDENT _COLON type
+type: TYPE
+specs: (requires | ensures)*
+requires: _REQUIRES expr
+ensures: _ENSURES expr
+
+function_body: _LBRACE local_decls statements _RBRACE
+local_decls: local_decl*
+local_decl: _VAR names _COLON type _SEMICOLON
+names: IDENT (_COMMA IDENT)*
+block: _LBRACE statements _RBRACE
+statements: statement*
+
+?statement: IDENT _ASSIGN expr _SEMICOLON -> assign
+          | IDENT _LSQB expr _RSQB _ASSIGN expr _SEMICOLON -> index_assign
+          | if_stmt
+          | _WHILE _LPAR expr _RPAR invariants variant block -> while_stmt
+          | _ASSERT expr _SEMICOLON -> assert_stmt
+          | _ASSUME expr _SEMICOLON -> assume_stmt
+          | _SKIP _SEMICOLON -> skip_stmt
+if_stmt: _IF _LPAR expr _RPAR block [_ELSE (block | if_stmt)]
+invariants: (_INVARIANT expr)*
+variant: [_VARIANT expr]
+
+?expr: QUANTIFIER IDENT _COLON type _DOUBLE_COLON expr -> quantified
+     | iff
+?iff: iff IFF implies -> binary
+    | implies
+?implies: disjunction IMPLIES implies -> binary
+        | disjunction
+?disjunction: disjunction OR conjunction -> binary
+            | conjunction
+?conjunction: conjunction AND cmp -> binary
+            | cmp
+?cmp: sum COMPARISON sum -> binary
+    | sum
+?sum: sum PLUS product -> binary
+    | sum MINUS product -> binary
+    | product
+?product: product MUL_OP unary -> binary
+        | unary
+?unary: MINUS unary -> unary
+      | NOT unary -> unary
+      | postfix
+?postfix: postfix _LSQB expr _RSQB -> index
+        | atom
+?atom: INT -> integer
+     | _TRUE -> true_literal
+     | _FALSE -> false_literal
+     | IDENT -> variable
+     | IDENT _LPAR args _RPAR -> call
+     | _LPAR expr _RPAR -> grouped
+args: [expr (_COMMA expr)*]
+
+_FUNCTION: "function" | "функция"
+_RETURNS: "returns" | "возвращает"
+_REQUIRES: "requires" | "требует"
+_ENSURES: "ensures" | "гарантирует"
+_VAR: "var" | "перем"
+_IF: "if" | "если"
+_ELSE: "else" | "иначе"
+_WHILE: "while" | "пока"
+_INVARIANT: "invariant" | "инвариант"
+_VARIANT: "variant" | "вариант"
+_ASSERT: "assert" | "утвердить"
+_ASSUME: "assume" | "допустим"
+_SKIP: "skip" | "пропуск"
+_TRUE: "true" | "истина"
+_FALSE: "false" | "ложь"
+TYPE: "int" | "цел" | "rat" | "рац" | "bool" | "лог" | "poly" | "полином"
+QUANTIFIER: "forall" | "для_всех" | "∀" | "exists" | "существует" | "∃"
+
+IFF: "<==>" | "↔"
+IMPLIES: "==>" | "→"
+OR: "||" | "∨"
+AND: "&&" | "∧"
+COMPARISON: "==" | "!=" | "≠" | "<=" | "≤" | ">=" | "≥" | "<" | ">"
+PLUS: "+"
+MINUS: "-"
+MUL_OP: "*" | "/" | "div" | "дел" | "%" | "mod" | "ост"
+NOT: "!" | "¬"
+
+_LPAR: "("
+_RPAR: ")"
+_LBRACE: "{"
+_RBRACE: "}"
+_LSQB: "["
+_RSQB: "]"
+_COMMA: ","
+_COLON: ":"
+_DOUBLE_COLON: "::"
+_SEMICOLON: ";"
+_ASSIGN: ":="
+
+IDENT: /(?!(?:function|функция|returns|возвращает|requires|требует|ensures|гарантирует|var|перем|if|если|else|иначе|while|пока|invariant|инвариант|variant|вариант|assert|утвердить|assume|допустим|skip|пропуск|true|истина|false|ложь|int|цел|rat|рац|bool|лог|poly|полином|forall|для_всех|exists|существует|div|дел|mod|ост)(?![A-Za-zА-Яа-яЁё0-9_]))[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*/
+INT: /[0-9]+/
+COMMENT.2: /\/\/[^\r\n]*/
+
+%import common.WS
+%ignore WS
+%ignore COMMENT
