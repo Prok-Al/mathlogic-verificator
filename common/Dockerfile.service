@@ -1,3 +1,11 @@
+FROM node:24-slim AS frontend
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+RUN npm ci --no-audit --no-fund
+RUN --mount=type=bind,source=frontend/src,target=/build/frontend/src \
+    --mount=type=bind,source=examples,target=/build/examples \
+    npm run build
+
 FROM base
 
 ARG SERVICE_NAME
@@ -6,5 +14,6 @@ ENV SERVICE_NAME=${SERVICE_NAME}
 WORKDIR /app
 COPY src/ /app/
 COPY examples/ /app/examples/
+COPY --from=frontend /build/frontend/dist /app/frontend/dist
 
 CMD ["sh", "-c", "python -m ${SERVICE_NAME}.main"]
