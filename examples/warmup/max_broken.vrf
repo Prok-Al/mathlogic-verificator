@@ -1,0 +1,12 @@
+// Ищет максимум, но в ветке a < b ошибочно возвращает a.
+// При a = 1, b = 2 получается 1 вместо 2.
+function max(a: int, b: int) returns (r: int)
+  ensures r >= a && r >= b
+  ensures r == a || r == b
+{
+  if (a >= b) {
+    r := a;
+  } else {
+    r := a;
+  }
+}

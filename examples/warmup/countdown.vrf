@@ -1,0 +1,12 @@
+// Уменьшает положительное число до нуля, сохраняя исходное значение n.
+function countdown(n: int) returns (x: int)
+  requires n > 0
+  ensures x == 0
+{
+  x := n;
+  while (x > 0)
+    invariant x >= 0
+  {
+    x := x - 1;
+  }
+}

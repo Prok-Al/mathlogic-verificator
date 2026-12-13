@@ -27,3 +27,47 @@ title = "НОД со слабым инвариантом"
 description = "Инвариант не связывает результат с исходными числами. Контрпример описывает состояние цикла."
 expected = "failed"
 failing = ["gcd/loop@11/exit"]
+
+[[example]]
+id = "countdown"
+file = "warmup/countdown.vrf"
+title = "Обратный отсчёт"
+description = "Проверяет, что по завершении цикла счётчик равен нулю."
+expected = "proved"
+
+[[example]]
+id = "abs"
+file = "warmup/abs.vrf"
+title = "Модуль числа"
+description = "Проверяет неотрицательность результата и выбор знака."
+expected = "proved"
+
+[[example]]
+id = "max"
+file = "warmup/max.vrf"
+title = "Максимум двух чисел"
+description = "Результат равен одному из аргументов и не меньше каждого из них."
+expected = "proved"
+
+[[example]]
+id = "max-broken"
+file = "warmup/max_broken.vrf"
+title = "Ошибка при выборе максимума"
+description = "При a < b программа возвращает меньшее число."
+expected = "failed"
+failing = ["max/entry"]
+
+[[example]]
+id = "average"
+file = "warmup/average.vrf"
+title = "Среднее арифметическое"
+description = "Точное деление сохраняет дробную часть результата."
+expected = "proved"
+
+[[example]]
+id = "average-broken"
+file = "warmup/average_broken.vrf"
+title = "Потеря дробной части"
+description = "Целочисленное деление даёт неверное среднее при нечётной сумме."
+expected = "failed"
+failing = ["average/entry"]

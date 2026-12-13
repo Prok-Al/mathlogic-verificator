@@ -1,0 +1,6 @@
+// Возвращает точное среднее арифметическое двух целых чисел.
+function average(a: int, b: int) returns (r: rat)
+  ensures 2 * r == a + b
+{
+  r := (a + b) / 2;
+}

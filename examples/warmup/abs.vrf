@@ -1,0 +1,11 @@
+// Возвращает модуль целого числа через выбор знака.
+function abs(n: int) returns (r: int)
+  ensures r >= 0
+  ensures r == n || r == -n
+{
+  if (n < 0) {
+    r := -n;
+  } else {
+    r := n;
+  }
+}
