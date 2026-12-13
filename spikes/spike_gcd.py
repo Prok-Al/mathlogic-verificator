@@ -4,12 +4,19 @@ from typing import TYPE_CHECKING
 import z3
 
 if TYPE_CHECKING or __package__:
-    from ._check import _check, _header, _values
+    from ._check import _check, _header, _Result, _values
 else:
-    from _check import _check, _header, _values
+    from _check import _check, _header, _Result, _values
 
 _gcd = z3.Function("gcd", z3.IntSort(), z3.IntSort(), z3.IntSort())
 _SMALL_VALUE_LIMIT = 3
+_LABELS = {
+    "entry": "вход",
+    "preserve": "сохранение инварианта",
+    "exit": "выход",
+    "broken/entry": "вход со слабым предусловием",
+    "weak/exit": "выход со слабым инвариантом",
+}
 
 
 def _axioms() -> list[z3.QuantifierRef]:
@@ -37,7 +44,7 @@ def _ground_check(
     variables: tuple[z3.ExprRef, ...],
     *,
     instances: tuple[z3.BoolRef, ...] = (),
-) -> str:
+) -> _Result:
     """Compare the adapter's local Euclidean rules on quantifier-free VCs.
 
     Validate each candidate against math.gcd. After the first mismatch,
@@ -50,7 +57,7 @@ def _ground_check(
         instances: Additional valid instances of the gcd axioms.
 
     Returns:
-        Status after checking all candidate gcd values against Python.
+        Status, elapsed time and details after validating the gcd values.
     """
     calls: dict[z3.ExprRef, None] = {}
     pending = [formula]
@@ -124,9 +131,9 @@ def _divisor_checks() -> None:
 
     pre = z3.And(a >= 0, b >= 0, z3.Or(a > 0, b > 0))
     post = z3.And(x > 0, z3.ForAll([d], z3.Implies(d > 0, common == (x % d == 0))))
-    _check("Делители / entry", z3.Implies(pre, inv(a, b)))
-    _check("Делители / preserve", z3.Implies(z3.And(inv(x, y), y != 0), inv(y, x % y)))
-    _check("Делители / exit", z3.Implies(z3.And(inv(x, y), y == 0), post))
+    _check("Делители / вход", z3.Implies(pre, inv(a, b)))
+    _check("Делители / сохранение инварианта", z3.Implies(z3.And(inv(x, y), y != 0), inv(y, x % y)))
+    _check("Делители / выход", z3.Implies(z3.And(inv(x, y), y == 0), post))
 
 
 def _main() -> None:
@@ -134,7 +141,11 @@ def _main() -> None:
     a, b, x, y = z3.Ints("a b x y")
     axioms = _axioms()
     conditions = _conditions()
-    _check("Без аксиом / broken/entry", conditions["broken/entry"], describe=_values(a, b))
+    _check(
+        "Без аксиом / вход со слабым предусловием",
+        conditions["broken/entry"],
+        describe=_values(a, b),
+    )
     witness = z3.And(a == 6, b == 4, x == 1, y == 0)
     _ground_check(
         "Слабый инвариант / пример", z3.Implies(witness, conditions["weak/exit"]), (a, b, x, y)
@@ -142,14 +153,16 @@ def _main() -> None:
     for name in ("entry", "preserve", "exit"):
         formula = conditions[name]
         for label, rules in [("Без аксиом", []), ("A1", axioms[:1]), ("A2", axioms[1:2])]:
-            _check(f"{label} / {name}", formula, rules, describe=_values(a, b, x, y))
+            _check(f"{label} / {_LABELS[name]}", formula, rules, describe=_values(a, b, x, y))
     for count in range(2, 7):
         for name, formula in conditions.items():
             terms = (a, b) if name.endswith("entry") else (a, b, x, y)
-            _check(f"A1–A{count} / {name}", formula, axioms[:count], describe=_values(*terms))
+            _check(
+                f"A1–A{count} / {_LABELS[name]}", formula, axioms[:count], describe=_values(*terms)
+            )
     for name, formula in _conditions(normalize=True).items():
         terms = (a, b) if name.endswith("entry") else (a, b, x, y)
-        _ground_check(f"Локальные правила / {name}", formula, terms)
+        _ground_check(f"Локальные правила / {_LABELS[name]}", formula, terms)
     _divisor_checks()
 
 

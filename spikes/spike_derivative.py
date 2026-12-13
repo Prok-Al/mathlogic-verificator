@@ -36,21 +36,23 @@ def _main() -> None:
     _header()
     length = z3.If(_pl - 1 > 0, _pl - 1, 0)
     initial = _inv(z3.K(_int, 0), length, z3.IntVal(0))
-    _check("derivative / entry", z3.Implies(_pl >= 1, initial))
+    _check("derivative / вход", z3.Implies(_pl >= 1, initial))
     _check("Константа", z3.Implies(_pl == 1, z3.And(initial, length == 0)))
 
     active = z3.And(_inv(_d, _dl, _i), _i < _dl)
     domain = [_pl >= 0, _dl >= 0]
     updated = z3.Store(_d, _i, (_i + 1) * _p[_i + 1])
-    _check("derivative / preserve", z3.Implies(active, _inv(updated, _dl, _i + 1)), domain)
+    _check(
+        "derivative / сохранение инварианта", z3.Implies(active, _inv(updated, _dl, _i + 1)), domain
+    )
 
     stopped = z3.And(_inv(_d, _dl, _i), _i >= _dl)
     post = z3.And(_dl == _pl - 1, _prefix(_d, _dl))
-    _check("derivative / exit", z3.Implies(stopped, post), domain)
+    _check("derivative / выход", z3.Implies(stopped, post), domain)
 
     broken = z3.Store(_d, _i, _i * _p[_i + 1])
     claim = z3.Implies(active, _inv(broken, _dl, _i + 1))
-    _check("derivative_broken / preserve", claim, domain, describe=_describe)
+    _check("derivative_broken / сохранение инварианта", claim, domain, describe=_describe)
     witness = [_pl == 2, _p[0] == 0, _p[1] == 1, _i == 0, _d == z3.K(_int, 0)]
     _check("derivative_broken / p=[0, 1]", claim, domain + witness, describe=_describe)
 
