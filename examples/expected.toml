@@ -71,3 +71,18 @@ title = "Потеря дробной части"
 description = "Целочисленное деление даёт неверное среднее при нечётной сумме."
 expected = "failed"
 failing = ["average/entry"]
+
+[[example]]
+id = "derivative"
+file = "derivative/derivative.vrf"
+title = "Производная многочлена"
+description = "Проверяет длину результата и значение каждого вычисленного коэффициента."
+expected = "proved"
+
+[[example]]
+id = "derivative-broken"
+file = "derivative/derivative_broken.vrf"
+title = "Ошибка в множителе производной"
+description = "Использование i вместо i + 1 нарушает инвариант после записи коэффициента."
+expected = "failed"
+failing = ["derivative/loop@11/preserve"]
