@@ -1,8 +1,14 @@
 from argparse import ArgumentParser
+from typing import TYPE_CHECKING
 
 import z3
-from _check import _check, _header, _values
-from spike_gcd import _axioms, _gcd, _ground_check
+
+if TYPE_CHECKING or __package__:
+    from ._check import _check, _header, _values
+    from .spike_gcd import _axioms, _gcd, _ground_check
+else:
+    from _check import _check, _header, _values
+    from spike_gcd import _axioms, _gcd, _ground_check
 
 _n, _m, _x, _y = z3.Ints("n m x y")
 _g = _gcd(z3.Abs(_n), _m)

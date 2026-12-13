@@ -1,5 +1,11 @@
+from typing import TYPE_CHECKING
+
 import z3
-from _check import _check, _header, _values
+
+if TYPE_CHECKING or __package__:
+    from ._check import _check, _header, _values
+else:
+    from _check import _check, _header, _values
 
 
 def _main() -> None:

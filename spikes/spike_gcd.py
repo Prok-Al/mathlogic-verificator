@@ -1,7 +1,12 @@
 from math import gcd
+from typing import TYPE_CHECKING
 
 import z3
-from _check import _check, _header, _values
+
+if TYPE_CHECKING or __package__:
+    from ._check import _check, _header, _values
+else:
+    from _check import _check, _header, _values
 
 _gcd = z3.Function("gcd", z3.IntSort(), z3.IntSort(), z3.IntSort())
 _SMALL_VALUE_LIMIT = 3

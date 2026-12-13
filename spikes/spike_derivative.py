@@ -1,5 +1,11 @@
+from typing import TYPE_CHECKING
+
 import z3
-from _check import _check, _header
+
+if TYPE_CHECKING or __package__:
+    from ._check import _check, _header
+else:
+    from _check import _check, _header
 
 _int = z3.IntSort()
 _p = z3.Array("p", _int, _int)
