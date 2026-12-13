@@ -1,0 +1,29 @@
+[[example]]
+id = "gcd"
+file = "gcd/gcd.vrf"
+title = "НОД по алгоритму Евклида"
+description = "Проверяет сохранение НОД при переходе от (x, y) к (y, x % y)."
+expected = "proved"
+
+[[example]]
+id = "gcd-ru"
+file = "gcd/gcd_ru.vrf"
+title = "НОД на русском языке"
+description = "Проверяет русские ключевые слова и математические символы на том же алгоритме."
+expected = "proved"
+
+[[example]]
+id = "gcd-broken-precondition"
+file = "gcd/gcd_broken_precondition.vrf"
+title = "НОД со слабым предусловием"
+description = "Для двух нулей инвариант нарушается при входе в цикл."
+expected = "failed"
+failing = ["gcd/entry"]
+
+[[example]]
+id = "gcd-weak-invariant"
+file = "gcd/gcd_weak_invariant.vrf"
+title = "НОД со слабым инвариантом"
+description = "Инвариант не связывает результат с исходными числами. Контрпример описывает состояние цикла."
+expected = "failed"
+failing = ["gcd/loop@11/exit"]
