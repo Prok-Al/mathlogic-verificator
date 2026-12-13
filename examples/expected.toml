@@ -86,3 +86,18 @@ title = "Ошибка в множителе производной"
 description = "Использование i вместо i + 1 нарушает инвариант после записи коэффициента."
 expected = "failed"
 failing = ["derivative/loop@11/preserve"]
+
+[[example]]
+id = "simplify"
+file = "simplify/simplify.vrf"
+title = "Сокращение дроби"
+description = "Проверяет сокращение числителя и знаменателя на их НОД."
+expected = "proved"
+
+[[example]]
+id = "simplify-broken"
+file = "simplify/simplify_broken.vrf"
+title = "Несокращённый знаменатель"
+description = "На НОД делится только числитель. Дробь 12/18 превращается в 2/18."
+expected = "failed"
+failing = ["simplify/loop@12/exit"]
