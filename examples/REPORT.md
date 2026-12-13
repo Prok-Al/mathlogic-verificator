@@ -8,20 +8,20 @@
 
 | Программа | Исходный адаптер | Время, мс | Эксперимент | Время, мс |
 |---|---|---:|---|---:|
-| [countdown](warmup/countdown.vrf) | proved | 15,55 | proved | 16,42 |
-| [abs](warmup/abs.vrf) | proved | 5,90 | proved | 7,03 |
-| [max](warmup/max.vrf) | proved | 5,68 | proved | 6,40 |
-| [max_broken](warmup/max_broken.vrf) | failed | 5,51 | failed | 5,70 |
-| [average](warmup/average.vrf) | proved | 4,08 | proved | 4,23 |
-| [average_broken](warmup/average_broken.vrf) | failed | 4,78 | failed | 4,96 |
-| [gcd](gcd/gcd.vrf) | proved | 20,94 | proved | 21,63 |
-| [gcd_ru](gcd/gcd_ru.vrf) | proved | 18,79 | proved | 20,33 |
-| [gcd_broken_precondition](gcd/gcd_broken_precondition.vrf) | failed | 19,32 | failed | 21,35 |
-| [gcd_weak_invariant](gcd/gcd_weak_invariant.vrf) | failed | 18,45 | failed | 19,93 |
-| [derivative](derivative/derivative.vrf) | proved | 20,96 | proved | 22,92 |
-| [derivative_broken](derivative/derivative_broken.vrf) | failed | 20,72 | failed | 21,88 |
-| [simplify](simplify/simplify.vrf) | unknown | 261,31 | proved | 125,70 |
-| [simplify_broken](simplify/simplify_broken.vrf) | unknown | 271,92 | failed | 638,96 |
+| [gcd](gcd/gcd.vrf) | proved | 21,80 | proved | 20,25 |
+| [gcd_ru](gcd/gcd_ru.vrf) | proved | 20,05 | proved | 20,23 |
+| [gcd_broken_precondition](gcd/gcd_broken_precondition.vrf) | failed | 20,52 | failed | 20,69 |
+| [gcd_weak_invariant](gcd/gcd_weak_invariant.vrf) | failed | 21,09 | failed | 20,12 |
+| [countdown](warmup/countdown.vrf) | proved | 17,43 | proved | 17,52 |
+| [abs](warmup/abs.vrf) | proved | 6,42 | proved | 6,73 |
+| [max](warmup/max.vrf) | proved | 6,66 | proved | 6,17 |
+| [max_broken](warmup/max_broken.vrf) | failed | 5,90 | failed | 5,89 |
+| [average](warmup/average.vrf) | proved | 4,50 | proved | 4,53 |
+| [average_broken](warmup/average_broken.vrf) | failed | 5,41 | failed | 5,35 |
+| [derivative](derivative/derivative.vrf) | proved | 21,80 | proved | 22,72 |
+| [derivative_broken](derivative/derivative_broken.vrf) | failed | 22,63 | failed | 22,56 |
+| [simplify](simplify/simplify.vrf) | unknown | 269,01 | proved | 179,05 |
+| [simplify_broken](simplify/simplify_broken.vrf) | unknown | 282,67 | failed | 237,63 |
 
 ## Инварианты и контрпримеры
 
@@ -33,4 +33,17 @@
 
 **Сокращение дроби.** Инвариант Евклида сохраняет НОД `abs(n)` и `m`, а также условие `m > 0`, поскольку выход проверяется отдельно от предусловия. A6 гарантирует делимость числителя и знаменателя на НОД, дополнительная лемма A7 — взаимную простоту частных. Если сократить только числитель, из 12/18 получается 2/18 вместо 2/3.
 
-**Дополнительная проверка.** При временном переводе программ в Python выполнено 13 096 запусков. На входе (1, 2) ошибочный максимум равен 1 вместо 2, а среднее при целочисленном делении равно 1 вместо 3/2. Все измерения получены до интеграции CLI. В версии `bebae0f` команда `examples` ещё отсутствует.
+**Дополнительная проверка.** На фиксированной сетке выполнено 17 996 проверок Python-моделей алгоритмов. В пяти ошибочных версиях обнаружено 5 850 нарушений. На входе (1, 2) ошибочный максимум равен 1 вместо 2, а среднее при целочисленном делении равно 1 вместо 3/2. Шестая версия со слабым инвариантом НОД вернула верный ответ на всех 440 допустимых входах. Её ошибку выявляет проверка условия выхода.
+
+## Как повторить
+
+Из корня проекта в установленном окружении выполнить две команды.
+
+```powershell
+uv run --no-sync python spikes/reproduce_report.py
+uv run --no-sync python spikes/sample_inputs.py
+```
+
+[Первая команда](../spikes/reproduce_report.py) читает реальные файлы `.vrf` и сверяет вердикты и идентификаторы нарушений с каталогом. Нужен локальный коммит `b6a5ed0` из ветки `feat/parser-z3`. Скрипт извлекает его `src/core` во временный каталог, не переключая ветку. Время зависит от машины. Это отдельный эксперимент до интеграции CLI.
+
+[Вторая команда](../spikes/sample_inputs.py) перебирает входы без Z3. Для `abs`, максимума, среднего и числителя берутся целые от −20 до 20, для счётчика и знаменателя — от 1 до 20. Аргументы НОД лежат от 0 до 20, пара нулей допускается только при слабом предусловии. Длины многочленов — от 1 до 5, коэффициенты — от −2 до 2. Границы включены. Каждая пара «версия программы, вход» учитывается один раз.
