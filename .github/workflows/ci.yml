@@ -41,4 +41,4 @@ jobs:
         run: python3 .github/scripts/annotate.py "mypy" -- uv run mypy src
       - name: Tests
         if: ${{ !cancelled() }}
-        run: python3 .github/scripts/annotate.py "pytest" -- uv run pytest -q --tb=short
+        run: python3 .github/scripts/annotate.py "pytest" -- uv run pytest -q -rs --tb=short
