@@ -101,3 +101,18 @@ title = "Несокращённый знаменатель"
 description = "На НОД делится только числитель. Дробь 12/18 превращается в 2/18."
 expected = "failed"
 failing = ["simplify/loop@12/exit"]
+
+[[example]]
+id = "xor"
+file = "boolean/xor.vrf"
+title = "Исключающее ИЛИ"
+description = "Возвращает истину, когда значения двух аргументов различны."
+expected = "proved"
+
+[[example]]
+id = "xor-broken"
+file = "boolean/xor_broken.vrf"
+title = "Исключающее ИЛИ с ошибкой"
+description = "При ложном a вторая ветка инвертирует b."
+expected = "failed"
+failing = ["xor/entry"]
