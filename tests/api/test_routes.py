@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from core.verifier.service import VerifierService
 from shared.config import Settings
 
 
@@ -43,3 +44,16 @@ def test_unknown_solver_is_rejected(client: TestClient) -> None:
     response = client.post("/api/verify", json={"source": "", "solver": "cvc5"})
 
     assert response.status_code == 422
+
+
+def test_unavailable_module_returns_diagnostic(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(*_args: object) -> None:
+        raise NotImplementedError
+
+    monkeypatch.setattr(VerifierService, "verify", unavailable)
+    response = client.post("/api/verify", json={"source": "", "solver": "z3"})
+
+    assert response.status_code == 501
+    assert "недоступна" in response.json()["detail"]

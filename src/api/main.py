@@ -31,6 +31,7 @@ def create_app(
     app.include_router(router)
     app.add_exception_handler(ExampleNotFoundError, _not_found_handler)
     app.add_exception_handler(VerificatorError, _bad_request_handler)
+    app.add_exception_handler(NotImplementedError, _unavailable_handler)
     setup_dishka(resolved_container, app)
     if resolved_settings.frontend_dist.is_dir():
         app.mount(
@@ -47,6 +48,13 @@ async def _not_found_handler(_: Request, error: Exception) -> JSONResponse:
 
 async def _bad_request_handler(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(error)})
+
+
+async def _unavailable_handler(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=501,
+        content={"detail": "Эта операция пока недоступна. Модули ядра ещё не подключены."},
+    )
 
 
 def main() -> None:
