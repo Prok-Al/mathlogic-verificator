@@ -116,3 +116,18 @@ title = "Исключающее ИЛИ с ошибкой"
 description = "При ложном a вторая ветка инвертирует b."
 expected = "failed"
 failing = ["xor/entry"]
+
+[[example]]
+id = "mux"
+file = "boolean/mux.vrf"
+title = "Мультиплексор"
+description = "Выбирает a при истинном s и b при ложном s."
+expected = "proved"
+
+[[example]]
+id = "mux-broken"
+file = "boolean/mux_broken.vrf"
+title = "Мультиплексор с ошибкой"
+description = "Вторая ветка выбирает a вместо b."
+expected = "failed"
+failing = ["mux/entry"]
