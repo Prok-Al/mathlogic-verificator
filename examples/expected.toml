@@ -131,3 +131,18 @@ title = "Мультиплексор с ошибкой"
 description = "Вторая ветка выбирает a вместо b."
 expected = "failed"
 failing = ["mux/entry"]
+
+[[example]]
+id = "majority"
+file = "boolean/majority.vrf"
+title = "Голосование по большинству"
+description = "Возвращает истину, если верны хотя бы два из трёх аргументов."
+expected = "proved"
+
+[[example]]
+id = "majority-broken"
+file = "boolean/majority_broken.vrf"
+title = "Голосование по большинству с ошибкой"
+description = "Вторая ветка требует одновременной истинности a и b."
+expected = "failed"
+failing = ["majority/entry"]
