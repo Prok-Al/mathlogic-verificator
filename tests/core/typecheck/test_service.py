@@ -1,0 +1,194 @@
+import pytest
+
+from core.lang.builders import TRUE
+from core.lang.models import (
+    Assert,
+    Assign,
+    Assume,
+    BinaryOp,
+    BoolLit,
+    Builtin,
+    Call,
+    Command,
+    Expr,
+    Function,
+    If,
+    Index,
+    IndexAssign,
+    IntLit,
+    Program,
+    Quantified,
+    Quantifier,
+    Seq,
+    Skip,
+    Span,
+    Store,
+    Type,
+    UnaryOp,
+    UnaryOperator,
+    Var,
+    VarDecl,
+    While,
+)
+from core.lang.models import BinaryOperator as Op
+from core.typecheck.exceptions import TypeCheckError
+from core.typecheck.service import TypeChecker, infer_type
+
+one = IntLit(1)
+x, p, q = Var("x"), Var("p"), Var("q")
+env = {"x": Type.INT, "p": Type.POLY, "q": Type.RAT}
+gcd = Call(Builtin.GCD, (x, one))
+positive = BinaryOp(Op.GT, gcd, one)
+
+
+def program(body: Command, specs: tuple[Expr, ...] = ()) -> Program:
+    params = (VarDecl("x", Type.INT), VarDecl("p", Type.POLY))
+    results = (VarDecl("r", Type.INT), VarDecl("d", Type.POLY), VarDecl("q", Type.RAT))
+    return Program((Function("f", params, results, (), specs, specs, body),))
+
+
+@pytest.mark.parametrize(
+    ("expr", "expected"),
+    [
+        (BinaryOp(Op.ADD, x, one), Type.INT),
+        (BinaryOp(Op.MUL, q, one), Type.RAT),
+        (BinaryOp(Op.DIV, x, one), Type.RAT),
+        (BinaryOp(Op.INT_DIV, x, one), Type.INT),
+        (BinaryOp(Op.MOD, x, one), Type.INT),
+        (BinaryOp(Op.EQ, q, one), Type.BOOL),
+        (BinaryOp(Op.LT, x, q), Type.BOOL),
+        (BinaryOp(Op.NE, TRUE, TRUE), Type.BOOL),
+        (BinaryOp(Op.IFF, TRUE, positive), Type.BOOL),
+        (UnaryOp(UnaryOperator.NEG, q), Type.RAT),
+        (Call(Builtin.ABS, (x,)), Type.INT),
+        (Call(Builtin.LEN, (p,)), Type.INT),
+        (Call(Builtin.ZEROS, (x,)), Type.POLY),
+        (Index(p, x), Type.INT),
+        (Store(p, x, one), Type.POLY),
+        (Quantified(Quantifier.EXISTS, "i", Type.INT, BinaryOp(Op.GT, Var("i"), x)), Type.BOOL),
+    ],
+)
+def test_infer_type(expr: Expr, expected: Type) -> None:
+    assert infer_type(expr, env) is expected
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        Var("missing"),
+        BinaryOp(Op.MOD, q, x),
+        BinaryOp(Op.INT_DIV, x, q),
+        BinaryOp(Op.EQ, p, p),
+        BinaryOp(Op.NE, p, x),
+        BinaryOp(Op.LT, TRUE, TRUE),
+        BinaryOp(Op.ADD, TRUE, x),
+        BinaryOp(Op.EQ, TRUE, x),
+        BinaryOp(Op.AND, TRUE, x),
+        UnaryOp(UnaryOperator.NOT, x),
+        UnaryOp(UnaryOperator.NEG, p),
+        Call(Builtin.GCD, (x,)),
+        Call(Builtin.ABS, (one, one)),
+        Call(Builtin.LEN, (x,)),
+        Call(Builtin.ZEROS, (q,)),
+        Index(x, x),
+        Index(p, q),
+        Store(p, x, TRUE),
+        Quantified(Quantifier.FORALL, "x", Type.INT, TRUE),
+        Quantified(Quantifier.EXISTS, "i", Type.RAT, TRUE),
+        Quantified(Quantifier.EXISTS, "i", Type.INT, one),
+    ],
+)
+def test_invalid_expression(expr: Expr) -> None:
+    with pytest.raises(TypeCheckError) as error:
+        infer_type(expr, env)
+    assert error.value.diagnostics
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        Assign("y", one),
+        Assign("x", one),
+        IndexAssign("p", one, one),
+        Assign("r", q),
+        Assign("r", BinaryOp(Op.DIV, x, one)),
+        Assign("r", gcd),
+        IndexAssign("r", one, one),
+        IndexAssign("d", q, one),
+        IndexAssign("d", one, q),
+        If(one, Skip(), Skip()),
+        If(positive, Skip(), Skip()),
+        While(positive, (), None, Skip()),
+        While(x, (), None, Skip()),
+        While(TRUE, (x,), None, Skip()),
+        Assert(x),
+        Assume(x),
+    ],
+)
+def test_invalid_command(cmd: Command) -> None:
+    with pytest.raises(TypeCheckError):
+        TypeChecker().check(program(cmd))
+
+
+def test_widening_and_logical_calls_in_annotations() -> None:
+    body = Seq(
+        (
+            Assign("q", x),
+            Assign("d", p),
+            IndexAssign("d", x, one),
+            While(TRUE, (positive,), None, Skip()),
+            Assert(positive),
+            Assume(positive),
+        )
+    )
+    TypeChecker().check(program(body, (positive,)))
+
+
+def test_all_diagnostics_include_source_positions() -> None:
+    line = Span(4, 5, 4, 6)
+    result = VarDecl("x", Type.BOOL, span=line)
+    body = Assign("x", Var("z", span=line), span=line)
+    first = Function("f", (result,), (result,), (), (), (), body)
+    second = Function("g", (), (), (), (IntLit(2, span=line),), (Var("x", span=line),), Skip())
+    with pytest.raises(TypeCheckError) as error:
+        TypeChecker().check(Program((first, second)))
+    diagnostics = error.value.diagnostics
+    assert len(diagnostics) == 5
+    assert all(item.span == line for item in diagnostics)
+    assert "уже объявлена" in diagnostics[0].message
+    assert "параметру" in diagnostics[1].message
+    assert "'z' не объявлена" in diagnostics[2].message
+    assert "Строка 4, столбец 5" in str(error.value)
+
+
+def test_quantifier_does_not_change_outer_environment() -> None:
+    names = {"x": Type.INT}
+    inner = Quantified(Quantifier.EXISTS, "k", Type.INT, BinaryOp(Op.GT, Var("k"), x))
+    infer_type(Quantified(Quantifier.FORALL, "k", Type.INT, inner), names)
+    assert names == {"x": Type.INT}
+
+
+@pytest.mark.parametrize(
+    ("op", "other"),
+    [(Op.ADD, BoolLit(True)), (Op.LT, BoolLit(False)), (Op.EQ, Var("p"))],
+)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_invalid_operand_and_unknown_name_are_both_reported(
+    op: Op, other: BoolLit | Var, reverse: bool
+) -> None:
+    missing = Var("missing", span=Span(4, 12, 4, 19))
+    bad = BinaryOp(op, missing, other) if reverse else BinaryOp(op, other, missing)
+    with pytest.raises(TypeCheckError) as error:
+        TypeChecker().check(program(Assign("r", bad)))
+    diagnostics = error.value.diagnostics
+    assert len(diagnostics) == 2
+    assert any(item.span == missing.span and "missing" in item.message for item in diagnostics)
+    assert any(f"Оператор '{op.value}'" in item.message for item in diagnostics)
+
+
+def test_deep_sum() -> None:
+    expr: Expr = one
+    for _ in range(999):
+        expr = BinaryOp(Op.ADD, expr, one)
+    assert infer_type(expr, {}) is Type.INT
+    TypeChecker().check(program(Assign("r", expr)))
