@@ -161,6 +161,31 @@ def test_all_diagnostics_include_source_positions() -> None:
     assert "Строка 4, столбец 5" in str(error.value)
 
 
+def test_duplicate_function_name_points_to_redeclaration() -> None:
+    first = Function("f", (), (), (), (), (), Skip(), span=Span(1, 1, 2, 2))
+    other = Function("g", (), (), (), (), (), Skip())
+    span = Span(7, 1, 9, 2)
+    second = Function("f", (VarDecl("x", Type.INT),), (), (), (), (), Skip(), span=span)
+    checker = TypeChecker()
+    checker.check(Program((first, other)))
+    with pytest.raises(TypeCheckError) as error:
+        checker.check(Program((first, other, second)))
+    (diagnostic,) = error.value.diagnostics
+    assert diagnostic.span == span
+    assert "Строка 7" in str(diagnostic)
+    assert "Функция 'f' уже объявлена" in diagnostic.message
+
+
+def test_duplicate_functions_do_not_hide_body_errors() -> None:
+    first = Function("f", (), (), (), (), (), Skip())
+    second = Function("f", (), (), (), (), (), Assert(Var("missing")))
+    with pytest.raises(TypeCheckError) as error:
+        TypeChecker().check(Program((first, second, first)))
+    messages = [item.message for item in error.value.diagnostics]
+    assert messages.count("Функция 'f' уже объявлена") == 2
+    assert "Переменная 'missing' не объявлена" in messages
+
+
 def test_quantifier_does_not_change_outer_environment() -> None:
     names = {"x": Type.INT}
     inner = Quantified(Quantifier.EXISTS, "k", Type.INT, BinaryOp(Op.GT, Var("k"), x))

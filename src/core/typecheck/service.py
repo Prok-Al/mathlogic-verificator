@@ -60,8 +60,12 @@ class TypeChecker:
             TypeCheckError: With all collected diagnostics if the program is ill-typed.
         """
         errors: list[Diagnostic] = []
+        names: set[str] = set()
         for function in program.functions:
             checker = _Checker({})
+            if function.name in names:
+                checker.error(function, f"Функция '{function.name}' уже объявлена")
+            names.add(function.name)
             checker.check_function(function)
             errors.extend(checker.errors)
         if errors:

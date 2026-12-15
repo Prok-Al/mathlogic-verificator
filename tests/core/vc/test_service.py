@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from core.lang.builders import FALSE, TRUE, conjoin, implies
+from core.lang.builders import FALSE, TRUE, conjoin, implies, negate
 from core.lang.models import (
     Assert,
     Assign,
@@ -179,3 +179,13 @@ def test_shared_postcondition_survives_repeated_empty_branches() -> None:
     for post in ((), (Var("q"),)):
         fn = Function("f", params, (), (), (), post, body)
         assert generator.generate(fn)[0].formula == conjoin(post)
+
+
+def test_empty_branches_with_negated_guard_keep_the_postcondition() -> None:
+    body = Seq(tuple(If(negate(Var("b")), Skip(), Skip()) for _ in range(12)))
+    params = (VarDecl("b", Type.BOOL), VarDecl("x", Type.INT))
+    post = BinaryOp(Op.EQ, Var("x"), Var("x"))
+    fn = Function("f", params, (), (), (), (post,), body)
+    (entry,) = generator.generate(fn)
+    assert entry.formula == post
+    assert to_text(entry.formula) == "x == x"

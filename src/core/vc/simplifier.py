@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from typing import assert_never
 
@@ -85,7 +85,7 @@ def _terms(expr: Expr, op: BinaryOperator) -> Iterator[Expr]:
                 yield item
 
 
-def _unique(terms: Iterator[Expr]) -> Iterator[Expr]:
+def _unique(terms: Iterable[Expr]) -> Iterator[Expr]:
     """Intern shallow node shapes to compare deep terms without recursive dataclass hashes."""
     shapes: dict[Expr, int] = {}
     indices: dict[int, int] = {}
@@ -105,14 +105,13 @@ def _unique(terms: Iterator[Expr]) -> Iterator[Expr]:
             yield term
 
 
+def _same(left: Expr, right: Expr) -> bool:
+    """Compare shared or independently built trees without recursive equality."""
+    return left is right or len(list(_unique((left, right)))) == 1
+
+
 def _flatten(expr: BinaryOp) -> Expr:
     op = expr.op
-    match expr.left, expr.right:
-        case (
-            BinaryOp(BinaryOperator.IMPLIES, guard, yes),
-            BinaryOp(BinaryOperator.IMPLIES, UnaryOp(UnaryOperator.NOT, other), no),
-        ) if op is BinaryOperator.AND and guard is other and yes is no:
-            return yes
     identity, absorbing = (TRUE, FALSE) if op is BinaryOperator.AND else (FALSE, TRUE)
     if expr.left == absorbing or expr.right == absorbing:
         return absorbing
@@ -175,5 +174,13 @@ def simplify(expr: Expr) -> Expr:
         return results[id(child)]
 
     for node in postorder(expr):
-        results[id(node)] = _fold(map_children(node, reduced))
+        match node:
+            case BinaryOp(
+                BinaryOperator.AND,
+                BinaryOp(BinaryOperator.IMPLIES, guard, yes),
+                BinaryOp(BinaryOperator.IMPLIES, UnaryOp(UnaryOperator.NOT, other), no),
+            ) if _same(guard, other) and _same(reduced(yes), reduced(no)):
+                results[id(node)] = reduced(yes)
+            case _:
+                results[id(node)] = _fold(map_children(node, reduced))
     return results[id(expr)]

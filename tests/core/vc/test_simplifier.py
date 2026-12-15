@@ -44,6 +44,22 @@ def test_boolean_reductions(expr: Expr, expected: Expr) -> None:
     assert simplify(expr) == expected
 
 
+def test_equal_branches_with_distinct_nodes() -> None:
+    yes = implies(negate(a), negate(b))
+    no = implies(negate(negate(a)), negate(b))
+    assert simplify(conjoin([yes, no])) == negate(b)
+
+
+def test_different_branches_or_unrelated_guards_keep_their_conditions() -> None:
+    yes = implies(negate(a), b)
+    for no in (implies(negate(negate(a)), negate(b)), implies(negate(negate(b)), b)):
+        formula = conjoin([yes, no])
+        reduced = simplify(formula)
+        for x, y in product((False, True), repeat=2):
+            values = {"a": x, "b": y}
+            assert evaluate(formula, values) == evaluate(reduced, values)
+
+
 def evaluate(expr: Expr, values: dict[str, bool]) -> bool:
     match expr:
         case Var(name):
