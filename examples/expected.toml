@@ -1,0 +1,103 @@
+[[example]]
+id = "gcd"
+file = "gcd/gcd.vrf"
+title = "НОД по алгоритму Евклида"
+description = "Проверяет сохранение НОД при переходе от (x, y) к (y, x % y)."
+expected = "proved"
+
+[[example]]
+id = "gcd-ru"
+file = "gcd/gcd_ru.vrf"
+title = "НОД на русском языке"
+description = "Проверяет русские ключевые слова и математические символы на том же алгоритме."
+expected = "proved"
+
+[[example]]
+id = "gcd-broken-precondition"
+file = "gcd/gcd_broken_precondition.vrf"
+title = "НОД со слабым предусловием"
+description = "Для двух нулей инвариант нарушается при входе в цикл."
+expected = "failed"
+failing = ["gcd/entry"]
+
+[[example]]
+id = "gcd-weak-invariant"
+file = "gcd/gcd_weak_invariant.vrf"
+title = "НОД со слабым инвариантом"
+description = "Инвариант не связывает результат с исходными числами. Контрпример описывает состояние цикла."
+expected = "failed"
+failing = ["gcd/loop@11/exit"]
+
+[[example]]
+id = "countdown"
+file = "warmup/countdown.vrf"
+title = "Обратный отсчёт"
+description = "Проверяет, что по завершении цикла счётчик равен нулю."
+expected = "proved"
+
+[[example]]
+id = "abs"
+file = "warmup/abs.vrf"
+title = "Модуль числа"
+description = "Проверяет неотрицательность результата и выбор знака."
+expected = "proved"
+
+[[example]]
+id = "max"
+file = "warmup/max.vrf"
+title = "Максимум двух чисел"
+description = "Результат равен одному из аргументов и не меньше каждого из них."
+expected = "proved"
+
+[[example]]
+id = "max-broken"
+file = "warmup/max_broken.vrf"
+title = "Ошибка при выборе максимума"
+description = "При a < b программа возвращает меньшее число."
+expected = "failed"
+failing = ["max/entry"]
+
+[[example]]
+id = "average"
+file = "warmup/average.vrf"
+title = "Среднее арифметическое"
+description = "Точное деление сохраняет дробную часть результата."
+expected = "proved"
+
+[[example]]
+id = "average-broken"
+file = "warmup/average_broken.vrf"
+title = "Потеря дробной части"
+description = "Целочисленное деление даёт неверное среднее при нечётной сумме."
+expected = "failed"
+failing = ["average/entry"]
+
+[[example]]
+id = "derivative"
+file = "derivative/derivative.vrf"
+title = "Производная многочлена"
+description = "Проверяет длину результата и значение каждого вычисленного коэффициента."
+expected = "proved"
+
+[[example]]
+id = "derivative-broken"
+file = "derivative/derivative_broken.vrf"
+title = "Ошибка в множителе производной"
+description = "Использование i вместо i + 1 нарушает инвариант после записи коэффициента."
+expected = "failed"
+failing = ["derivative/loop@11/preserve"]
+
+[[example]]
+id = "simplify"
+file = "simplify/simplify.vrf"
+title = "Сокращение дроби"
+description = "Проверяет сокращение числителя и знаменателя на их НОД."
+expected = "proved"
+
+[[example]]
+id = "simplify-broken"
+file = "simplify/simplify_broken.vrf"
+title = "Несокращённый знаменатель"
+description = "На НОД делится только числитель. Дробь 12/18 превращается в 2/18."
+expected = "failed"
+failing = ["simplify/loop@12/exit"]

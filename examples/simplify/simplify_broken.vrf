@@ -1,0 +1,23 @@
+// Сокращает только числитель и оставляет исходный знаменатель.
+// При n = 12, m = 18 возвращает 2/18 вместо 2/3.
+function simplify(n: int, m: int) returns (rn: int, rm: int)
+  requires m > 0
+  ensures rm > 0
+  ensures rn * gcd(abs(n), m) == n && rm * gcd(abs(n), m) == m
+  ensures gcd(abs(rn), rm) == 1
+{
+  var x, y, t: int;
+  x := abs(n);
+  y := m;
+  while (y != 0)
+    invariant m > 0
+    invariant x >= 0 && y >= 0 && (x > 0 || y > 0)
+    invariant gcd(x, y) == gcd(abs(n), m)
+  {
+    t := y;
+    y := x % y;
+    x := t;
+  }
+  rn := n div x;
+  rm := m;
+}
