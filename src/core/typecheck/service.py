@@ -142,9 +142,10 @@ class _Checker:
         return self.lookup(cmd, cmd.target)
 
     def infer(self, expr: Expr, *, annotation: bool) -> Type | None:
-        """Check children before parents and keep quantified names local to their bodies."""
+        """Infer each shared node once per scope, isolating quantified variables."""
         bound: Counter[str] = Counter()
         types: dict[int, Type | None] = {}
+        outer_scopes: list[dict[int, Type | None]] = []
         pending = [(expr, False)]
 
         def check(child: Expr, expected: Type) -> None:
@@ -153,6 +154,8 @@ class _Checker:
         while pending:
             node, ready = pending.pop()
             if not ready:
+                if id(node) in types:
+                    continue
                 children: tuple[Expr, ...]
                 match node:
                     case IntLit() | BoolLit() | Var():
@@ -173,6 +176,8 @@ class _Checker:
                         if var_type is not Type.INT:
                             self.error(node, "Переменная квантора должна иметь тип int")
                         bound[name] += 1
+                        outer_scopes.append(types)
+                        types = {}
                         children = (body,)
                     case _:
                         assert_never(node)
@@ -227,6 +232,7 @@ class _Checker:
                 case Quantified(_, name, _, body):
                     bound[name] -= 1
                     check(body, Type.BOOL)
+                    types = outer_scopes.pop()
                     kind = Type.BOOL
                 case _:
                     assert_never(node)

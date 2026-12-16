@@ -75,3 +75,26 @@ def test_unicode_rendering() -> None:
 def test_conjoin() -> None:
     assert to_text(conjoin([])) == "true"
     assert to_text(conjoin([a, b, c]), unicode=False) == "a && b && c"
+
+
+@pytest.mark.parametrize(("unicode", "symbol"), [(True, "↔"), (False, "<==>")])
+def test_deep_equivalence_chain(unicode: bool, symbol: str) -> None:
+    expr: Expr = a
+    for _ in range(1199):
+        expr = op(BinaryOperator.IFF, expr, a)
+
+    assert to_text(expr, unicode) == f" {symbol} ".join(["a"] * 1200)
+
+
+def test_shared_expression_uses_parentheses_for_each_position() -> None:
+    shared = op(BinaryOperator.IMPLIES, a, b)
+
+    assert to_text(op(BinaryOperator.IMPLIES, shared, shared)) == "(a → b) → a → b"
+
+
+def test_deep_nested_operands_keep_parentheses() -> None:
+    expr: Expr = a
+    for _ in range(1200):
+        expr = UnaryOp(UnaryOperator.NOT, op(BinaryOperator.AND, b, expr))
+
+    assert to_text(expr) == "¬(b ∧ " * 1200 + "a" + ")" * 1200

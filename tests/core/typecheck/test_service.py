@@ -193,6 +193,31 @@ def test_quantifier_does_not_change_outer_environment() -> None:
     assert names == {"x": Type.INT}
 
 
+def test_shared_expression_is_checked_once_per_scope() -> None:
+    class CountingEnv(dict[str, Type]):
+        lookups = 0
+
+        def __contains__(self, key: object) -> bool:
+            self.lookups += 1
+            return super().__contains__(key)
+
+    names = CountingEnv(a=Type.BOOL)
+    expr: Expr = Var("a")
+    for _ in range(12):
+        expr = BinaryOp(Op.EQ, expr, expr)
+
+    assert infer_type(expr, names) is Type.BOOL
+    assert names.lookups == 1
+
+
+def test_cached_type_does_not_escape_quantifier_scope() -> None:
+    body = BinaryOp(Op.GT, Var("k"), one)
+    quantified = Quantified(Quantifier.FORALL, "k", Type.INT, body)
+
+    with pytest.raises(TypeCheckError, match="'k' не объявлена"):
+        infer_type(BinaryOp(Op.AND, quantified, body), {})
+
+
 @pytest.mark.parametrize(
     ("op", "other"),
     [(Op.ADD, BoolLit(True)), (Op.LT, BoolLit(False)), (Op.EQ, Var("p"))],

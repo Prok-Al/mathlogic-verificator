@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import assert_never
 
 from core.lang.models import (
@@ -67,41 +68,86 @@ def to_text(expr: Expr, unicode: bool = True) -> str:
     return _Printer(unicode).render(expr)
 
 
+type _Part = str | tuple[Expr, int]
+
+
+@dataclass(frozen=True, slots=True)
+class _End:
+    key: int
+    level: int
+    start: int
+
+
 class _Printer:
     def __init__(self, unicode: bool) -> None:
         self._unicode = unicode
 
     def render(self, expr: Expr) -> str:
-        text, _ = self._visit(expr)
-        return text
+        """Emit tokens iteratively, reusing shared ranges without their outer parentheses."""
+        output: list[str] = []
+        rendered: dict[int, tuple[int, slice]] = {}
+        pending: list[_Part | _End] = [(expr, QUANTIFIER_LEVEL)]
+        while pending:
+            part = pending.pop()
+            if isinstance(part, str):
+                output.append(part)
+                continue
+            if isinstance(part, _End):
+                rendered[part.key] = part.level, slice(part.start, len(output))
+                continue
 
-    def _visit(self, expr: Expr) -> tuple[str, int]:
+            node, minimum = part
+            key = id(node)
+            if key in rendered:
+                level, span = rendered[key]
+                text = "".join(output[span])
+                output.append(f"({text})" if level < minimum else text)
+                continue
+
+            level, parts = self._parts(node)
+            if level < minimum:
+                output.append("(")
+                pending.append(")")
+            pending.append(_End(key, level, len(output)))
+            pending.extend(reversed(parts))
+        return "".join(output)
+
+    def _parts(self, expr: Expr) -> tuple[int, tuple[_Part, ...]]:
         match expr:
             case IntLit(value=value):
-                return str(value), UNARY_LEVEL if value < 0 else ATOM_LEVEL
+                level = UNARY_LEVEL if value < 0 else ATOM_LEVEL
+                return level, (str(value),)
             case BoolLit(value=value):
-                return ("true" if value else "false"), ATOM_LEVEL
+                return ATOM_LEVEL, ("true" if value else "false",)
             case Var(name=name):
-                return name, ATOM_LEVEL
+                return ATOM_LEVEL, (name,)
             case UnaryOp(op=op, operand=operand):
-                return f"{self._unary_symbol(op)}{self._wrap(operand, UNARY_LEVEL)}", UNARY_LEVEL
+                return UNARY_LEVEL, (self._unary_symbol(op), (operand, UNARY_LEVEL))
             case BinaryOp(op=op, left=left, right=right):
                 return self._binary(op, left, right)
             case Quantified(quantifier=quantifier, var=var, var_type=var_type, body=body):
                 head = self._quantifier_symbol(quantifier)
-                return f"{head} {var}: {var_type.value} :: {self.render(body)}", QUANTIFIER_LEVEL
+                prefix = f"{head} {var}: {var_type.value} :: "
+                return QUANTIFIER_LEVEL, (prefix, (body, QUANTIFIER_LEVEL))
             case Index(target=target, index=index):
-                return f"{self._wrap(target, POSTFIX_LEVEL)}[{self.render(index)}]", POSTFIX_LEVEL
+                return POSTFIX_LEVEL, ((target, POSTFIX_LEVEL), "[", (index, QUANTIFIER_LEVEL), "]")
             case Call(func=func, args=args):
-                rendered = ", ".join(self.render(arg) for arg in args)
-                return f"{func.value}({rendered})", ATOM_LEVEL
+                return ATOM_LEVEL, self._call(func.value, args)
             case Store(target=target, index=index, value=value):
-                rendered = ", ".join(self.render(part) for part in (target, index, value))
-                return f"store({rendered})", ATOM_LEVEL
+                return ATOM_LEVEL, self._call("store", (target, index, value))
             case _:
                 assert_never(expr)
 
-    def _binary(self, op: BinaryOperator, left: Expr, right: Expr) -> tuple[str, int]:
+    def _call(self, name: str, args: tuple[Expr, ...]) -> tuple[_Part, ...]:
+        parts: list[_Part] = [f"{name}("]
+        for index, arg in enumerate(args):
+            if index:
+                parts.append(", ")
+            parts.append((arg, QUANTIFIER_LEVEL))
+        parts.append(")")
+        return tuple(parts)
+
+    def _binary(self, op: BinaryOperator, left: Expr, right: Expr) -> tuple[int, tuple[_Part, ...]]:
         level = BINARY_LEVELS[op]
         if op is BinaryOperator.IMPLIES:
             left_level, right_level = level + 1, level
@@ -110,12 +156,7 @@ class _Printer:
         else:
             left_level, right_level = level, level + 1
         symbol = UNICODE_BINARY.get(op, op.value) if self._unicode else op.value
-        text = f"{self._wrap(left, left_level)} {symbol} {self._wrap(right, right_level)}"
-        return text, level
-
-    def _wrap(self, expr: Expr, minimal_level: int) -> str:
-        text, level = self._visit(expr)
-        return text if level >= minimal_level else f"({text})"
+        return level, ((left, left_level), f" {symbol} ", (right, right_level))
 
     def _unary_symbol(self, op: UnaryOperator) -> str:
         return UNICODE_UNARY.get(op, op.value) if self._unicode else op.value
