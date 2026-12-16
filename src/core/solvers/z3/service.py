@@ -13,6 +13,7 @@ from core.solvers.z3.translator import PolyTerm, Term, Translator
 from core.vc.models import VerificationCondition
 
 MAX_MODEL_REFINEMENTS = 64
+SMALL_VALUE_LIMIT = 3
 
 
 class Z3Solver(Solver):
@@ -20,7 +21,6 @@ class Z3Solver(Solver):
 
     def __init__(self, timeout_ms: int, poly_max_len: int) -> None:
         self._timeout_ms = timeout_ms
-        self._poly_max_len = poly_max_len
 
     def check(self, vc: VerificationCondition, env: dict[str, Type]) -> Verdict:
         solver, translator = self._problem(vc, env)
@@ -28,14 +28,20 @@ class Z3Solver(Solver):
 
     def _solve(self, solver: z3.Solver, translator: Translator) -> Verdict:
         deadline = monotonic() + self._timeout_ms / 1_000 if self._timeout_ms else None
-        for _ in range(MAX_MODEL_REFINEMENTS + 1):
+        hints: list[z3.BoolRef] = []
+        refinements = 0
+        while refinements <= MAX_MODEL_REFINEMENTS:
             if deadline is not None:
                 remaining_ms = ceil((deadline - monotonic()) * 1_000)
                 if remaining_ms <= 0:
                     return Unknown("timeout")
                 solver.set(timeout=remaining_ms)
 
-            result = solver.check()
+            result = solver.check(*hints)
+            # Small inputs help find witnesses, but only an unrestricted check can prove a VC.
+            if hints and result != z3.sat:
+                hints = []
+                continue
             if result == z3.unsat:
                 return Proved()
             if result == z3.unknown:
@@ -45,11 +51,18 @@ class Z3Solver(Solver):
                 facts = missing_gcd_facts(model, translator.gcd, translator.ground_gcd_calls)
                 if facts:
                     solver.add(*facts)
+                    refinements += 1
+                    if refinements == 1:
+                        hints = [
+                            z3.Abs(term) <= SMALL_VALUE_LIMIT
+                            for term in translator.variables.values()
+                            if z3.is_int(term)
+                        ]
                     continue
 
-            counterexample = self._counterexample(model, translator)
-            if counterexample is None:
-                return Unknown("Z3 вернул алгебраическое значение для рациональной переменной")
+            counterexample = self._counterexample(model, translator, deadline)
+            if isinstance(counterexample, Unknown):
+                return counterexample
             return Failed(counterexample)
         return Unknown("Не удалось уточнить модель НОД за отведённое число шагов")
 
@@ -78,23 +91,27 @@ class Z3Solver(Solver):
         return solver, translator
 
     def _counterexample(
-        self, model: z3.ModelRef, translator: Translator
-    ) -> dict[str, Value] | None:
+        self, model: z3.ModelRef, translator: Translator, deadline: float | None
+    ) -> dict[str, Value] | Unknown:
         values = {}
         for name, term in translator.variables.items():
-            value = self._value(model, term)
-            if value is None:
-                return None
+            value = self._value(model, term, deadline)
+            if isinstance(value, Unknown):
+                return value
             values[name] = value
         return values
 
-    def _value(self, model: z3.ModelRef, term: Term) -> Value | None:
+    @staticmethod
+    def _value(model: z3.ModelRef, term: Term, deadline: float | None) -> Value | Unknown:
         if isinstance(term, PolyTerm):
             length = _integer(model.eval(term.length, model_completion=True))
-            return [
-                _integer(model.eval(z3.Select(term.coefficients, index), model_completion=True))
-                for index in range(min(length, self._poly_max_len))
-            ]
+            coefficients = []
+            for index in range(length):
+                if deadline is not None and monotonic() >= deadline:
+                    return Unknown("timeout")
+                coefficient = model.eval(z3.Select(term.coefficients, index), model_completion=True)
+                coefficients.append(_integer(coefficient))
+            return coefficients
 
         value = model.eval(term, model_completion=True)
         if z3.is_bool(value):
@@ -103,7 +120,7 @@ class Z3Solver(Solver):
             return _integer(value)
         if z3.is_rational_value(value):
             return Fraction(_integer(value.numerator()), _integer(value.denominator()))
-        return None
+        return Unknown("Z3 вернул алгебраическое значение для рациональной переменной")
 
 
 def _integer(value: z3.IntNumRef) -> int:

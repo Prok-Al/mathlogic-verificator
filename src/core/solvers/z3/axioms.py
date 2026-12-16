@@ -7,11 +7,14 @@ import z3
 def gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.BoolRef:
     """Instantiate the Euclidean GCD rules over nonnegative operands."""
     value = function(a, b)
+    nonzero_pair = z3.And(a >= 0, b >= 0, z3.Or(a > 0, b > 0))
     return z3.And(
         z3.Implies(z3.And(a >= 0, b == 0), value == a),
         z3.Implies(z3.And(a == 0, b >= 0), value == b),
         z3.Implies(z3.And(a >= 0, b > 0), value == function(b, a % b)),
-        z3.Implies(z3.And(a >= 0, b >= 0, z3.Or(a > 0, b > 0)), value > 0),
+        z3.Implies(nonzero_pair, value > 0),
+        z3.Implies(nonzero_pair, z3.And(a % value == 0, b % value == 0)),
+        z3.Implies(z3.And(a >= 0, b > 0), function(a / value, b / value) == 1),
     )
 
 

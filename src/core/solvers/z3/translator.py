@@ -156,7 +156,8 @@ class Translator:
                 return _polynomial(poly).length
             case Builtin.ZEROS:
                 (length,) = terms
-                return PolyTerm(z3.K(z3.IntSort(ctx=self._context), 0), length)
+                coefficients = z3.K(z3.IntSort(ctx=self._context), 0)
+                return PolyTerm(coefficients, _nonnegative_length(length))
             case Builtin.ABS:
                 (value,) = terms
                 return _absolute(value)
@@ -176,6 +177,10 @@ def _polynomial(term: Term) -> PolyTerm:
     if isinstance(term, PolyTerm):
         return term
     raise TypeError("Ожидался многочлен")
+
+
+def _nonnegative_length(size: z3.ArithRef) -> z3.ArithRef:
+    return z3.If(size > 0, size, 0)
 
 
 def _negate(term: z3.ArithRef) -> z3.ArithRef:
