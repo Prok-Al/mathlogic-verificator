@@ -19,6 +19,7 @@ from core.lang.models import (
 from core.lang.models import BinaryOperator as Op
 from core.solvers.models import Failed, Proved
 from core.solvers.z3.service import Z3Solver
+from core.solvers.z3.translator import Translator
 from core.vc.models import VcKind, VerificationCondition
 
 A, B, X, Y = (Var(name) for name in ("a", "b", "x", "y"))
@@ -114,6 +115,32 @@ def test_quantified_gcd_and_its_smtlib() -> None:
     smt.set(timeout=5_000)
     smt.from_string(solver.to_smtlib(vc, {}))
     assert smt.check() == z3.unsat
+
+
+def test_gcd_under_unrelated_quantifier_finds_counterexample() -> None:
+    k = Var("k")
+    coprime = BinaryOp(Op.EQ, gcd_call(A, IntLit(2)), IntLit(1))
+    square = BinaryOp(Op.GE, BinaryOp(Op.MUL, k, k), ZERO)
+    body = implies(BinaryOp(Op.GT, A, ZERO), conjoin([coprime, square]))
+    vc = condition(Quantified(Quantifier.FORALL, "k", Type.INT, body))
+
+    failed = Z3Solver(5_000, 16).check(vc, {"a": Type.INT})
+    assert isinstance(failed, Failed)
+    a = failed.model["a"]
+    assert isinstance(a, int)
+    assert a > 0
+    assert gcd(a, 2) != 1
+
+
+def test_gcd_detects_outer_variable_inside_second_argument() -> None:
+    offset = BinaryOp(Op.ADD, Var("k"), IntLit(1))
+    body = BinaryOp(Op.EQ, gcd_call(A, offset), Var("j"))
+    inner = Quantified(Quantifier.EXISTS, "j", Type.INT, body)
+    translator = Translator(z3.Context(), {"a": Type.INT})
+    translator.formula(Quantified(Quantifier.FORALL, "k", Type.INT, inner))
+
+    assert translator.has_quantified_gcd
+    assert not translator.ground_gcd_calls
 
 
 def test_non_gcd_export_omits_gcd_axioms() -> None:

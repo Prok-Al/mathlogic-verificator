@@ -135,8 +135,8 @@ class Translator:
             case Store():
                 poly = _polynomial(terms[0])
                 return PolyTerm(z3.Store(poly.coefficients, terms[1], terms[2]), poly.length)
-            case Call(function, _):
-                return self._call(function, terms, under_quantifier=bool(scope))
+            case Call():
+                return self._call(node, terms, scope)
             case _:
                 assert_never(node)
 
@@ -149,8 +149,8 @@ class Translator:
             return _real(left) / _real(right)
         return ARITHMETIC_OPERATIONS[op](*_same_arithmetic_sort(left, right))
 
-    def _call(self, function: Builtin, terms: tuple[Term, ...], *, under_quantifier: bool) -> Term:
-        match function:
+    def _call(self, node: Call, terms: tuple[Term, ...], scope: Mapping[str, z3.ArithRef]) -> Term:
+        match node.func:
             case Builtin.LEN:
                 (poly,) = terms
                 return _polynomial(poly).length
@@ -164,13 +164,26 @@ class Translator:
             case Builtin.GCD:
                 a, b = terms
                 call = self.gcd(_absolute(a), _absolute(b))
-                if under_quantifier:
+                if scope and _uses_bound_variable(node, scope):
                     self.has_quantified_gcd = True
                 else:
                     self.ground_gcd_calls.add(call)
                 return call
             case _:
-                assert_never(function)
+                assert_never(node.func)
+
+
+def _uses_bound_variable(call: Call, scope: Mapping[str, z3.ArithRef]) -> bool:
+    """Check whether either GCD argument refers to an enclosing quantifier."""
+    pending = list(call.args)
+    while pending:
+        expr = pending.pop()
+        match expr:
+            case Var(name) if name in scope:
+                return True
+            case _:
+                pending.extend(_children(expr))
+    return False
 
 
 def _polynomial(term: Term) -> PolyTerm:
