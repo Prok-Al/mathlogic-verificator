@@ -18,4 +18,10 @@ class DpllSolver(Solver):
             return Proved()
         if not result.exact:
             return Unknown("Формула содержит арифметику; булева абстракция выполнима")
-        return Failed({name: model[number] for name, number in result.variables.items()})
+        return Failed(
+            {
+                name: model[result.variables[name]] if name in result.variables else False
+                for name, kind in env.items()
+                if kind is Type.BOOL
+            }
+        )

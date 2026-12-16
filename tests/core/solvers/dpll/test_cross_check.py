@@ -71,7 +71,7 @@ def _compare(name: str, formula: Expr, names: tuple[str, ...]) -> Verdict:
     else:
         assert result == z3.sat
         assert isinstance(verdict, Failed)
-        assert verdict.model.keys() <= env.keys()
+        assert verdict.model.keys() == env.keys()
         for key, value in verdict.model.items():
             assert isinstance(value, bool)
             solver.add(z3.Bool(key) == value)

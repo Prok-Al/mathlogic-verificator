@@ -1,4 +1,4 @@
-from core.lang.builders import TRUE, implies, negate
+from core.lang.builders import FALSE, TRUE, implies, negate
 from core.lang.models import (
     BinaryOp,
     Expr,
@@ -37,7 +37,11 @@ def test_boolean_equality_and_inequality_of_compound_expressions() -> None:
     equality = BinaryOp(Op.EQ, implies(A, B), BinaryOp(Op.OR, negate(A), B))
     inequality = BinaryOp(Op.NE, equality, negate(TRUE))
     assert _check(inequality) == Proved()
-    assert _check(BinaryOp(Op.NE, A, TRUE)) == Failed({"a": True})
+    assert _check(BinaryOp(Op.NE, A, TRUE)) == Failed({"a": True, "b": False})
+
+
+def test_counterexample_fills_unused_booleans_only() -> None:
+    assert _check(FALSE) == Failed({"a": False, "b": False})
 
 
 def test_equal_comparisons_share_atoms_despite_different_positions() -> None:
