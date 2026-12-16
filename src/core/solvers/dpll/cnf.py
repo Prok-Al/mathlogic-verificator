@@ -7,24 +7,28 @@ def _postorder(formula: Proposition) -> list[Proposition]:
     """Visit shared operands of expanded equivalences just once, before their parents."""
     order: list[Proposition] = []
     seen: set[int] = set()
+    pending = [(formula, False)]
 
-    def visit(node: Proposition) -> None:
-        if id(node) in seen:
-            return
-        seen.add(id(node))
+    while pending:
+        node, ready = pending.pop()
+        key = id(node)
+        if key in seen:
+            continue
+        if ready:
+            seen.add(key)
+            order.append(node)
+            continue
+
+        pending.append((node, True))
         match node:
             case PVar() | PConst():
                 pass
             case PNot(operand):
-                visit(operand)
+                pending.append((operand, False))
             case PAnd(left, right) | POr(left, right):
-                visit(left)
-                visit(right)
+                pending.extend(((right, False), (left, False)))
             case _:
                 assert_never(node)
-        order.append(node)
-
-    visit(formula)
     return order
 
 
