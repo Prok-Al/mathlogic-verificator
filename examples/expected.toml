@@ -101,3 +101,48 @@ title = "Несокращённый знаменатель"
 description = "На НОД делится только числитель. Дробь 12/18 превращается в 2/18."
 expected = "failed"
 failing = ["simplify/loop@12/exit"]
+
+[[example]]
+id = "xor"
+file = "boolean/xor.vrf"
+title = "Исключающее ИЛИ"
+description = "Возвращает истину, когда значения двух аргументов различны."
+expected = "proved"
+
+[[example]]
+id = "xor-broken"
+file = "boolean/xor_broken.vrf"
+title = "Исключающее ИЛИ с ошибкой"
+description = "При ложном a вторая ветка инвертирует b."
+expected = "failed"
+failing = ["xor/entry"]
+
+[[example]]
+id = "mux"
+file = "boolean/mux.vrf"
+title = "Мультиплексор"
+description = "Выбирает a при истинном s и b при ложном s."
+expected = "proved"
+
+[[example]]
+id = "mux-broken"
+file = "boolean/mux_broken.vrf"
+title = "Мультиплексор с ошибкой"
+description = "Вторая ветка выбирает a вместо b."
+expected = "failed"
+failing = ["mux/entry"]
+
+[[example]]
+id = "majority"
+file = "boolean/majority.vrf"
+title = "Голосование по большинству"
+description = "Возвращает истину, если верны хотя бы два из трёх аргументов."
+expected = "proved"
+
+[[example]]
+id = "majority-broken"
+file = "boolean/majority_broken.vrf"
+title = "Голосование по большинству с ошибкой"
+description = "Вторая ветка требует одновременной истинности a и b."
+expected = "failed"
+failing = ["majority/entry"]

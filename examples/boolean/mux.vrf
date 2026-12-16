@@ -1,0 +1,10 @@
+// Выбирает a при истинном s и b при ложном s.
+function mux(s: bool, a: bool, b: bool) returns (r: bool)
+  ensures r <==> s && a || !s && b
+{
+  if (s) {
+    r := a;
+  } else {
+    r := b;
+  }
+}

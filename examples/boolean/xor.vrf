@@ -1,0 +1,10 @@
+// Возвращает истину, когда значения двух аргументов различны.
+function xor(a: bool, b: bool) returns (r: bool)
+  ensures r <==> a != b
+{
+  if (a) {
+    r := !b;
+  } else {
+    r := b;
+  }
+}
