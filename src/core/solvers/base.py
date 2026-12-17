@@ -8,6 +8,7 @@ from core.vc.models import VerificationCondition
 
 class Solver(ABC):
     name: ClassVar[str]
+    poly_max_len: int | None = None
 
     @abstractmethod
     def check(self, vc: VerificationCondition, env: dict[str, Type]) -> Verdict:
@@ -20,6 +21,13 @@ class Solver(ABC):
         Returns:
             Verdict: ``Proved`` if valid, ``Failed`` with a counterexample, otherwise ``Unknown``.
         """
+
+    def check_with_smtlib(
+        self, vc: VerificationCondition, env: dict[str, Type]
+    ) -> tuple[Verdict, str | None]:
+        """Return the verdict and the corresponding solver input when available."""
+        verdict = self.check(vc, env)
+        return verdict, self.to_smtlib(vc, env) if isinstance(self, SmtLibExporter) else None
 
 
 @runtime_checkable

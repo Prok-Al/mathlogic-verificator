@@ -21,10 +21,19 @@ class Z3Solver(Solver):
 
     def __init__(self, timeout_ms: int, poly_max_len: int) -> None:
         self._timeout_ms = timeout_ms
+        self.poly_max_len = max(0, poly_max_len)
 
     def check(self, vc: VerificationCondition, env: dict[str, Type]) -> Verdict:
         solver, translator = self._problem(vc, env)
         return self._solve(solver, translator)
+
+    def check_with_smtlib(
+        self, vc: VerificationCondition, env: dict[str, Type]
+    ) -> tuple[Verdict, str]:
+        """Export the exact assertions used for the verdict, including GCD refinements."""
+        solver, translator = self._problem(vc, env)
+        verdict = self._solve(solver, translator)
+        return verdict, str(solver.to_smt2())
 
     def _solve(self, solver: z3.Solver, translator: Translator) -> Verdict:
         deadline = monotonic() + self._timeout_ms / 1_000 if self._timeout_ms else None

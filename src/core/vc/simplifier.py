@@ -18,7 +18,7 @@ from core.lang.models import (
     UnaryOperator,
     Var,
 )
-from core.wp.substitution import free_vars, map_children, postorder
+from core.wp.substitution import ExpressionIndex, free_vars, map_children, postorder
 
 
 def _dual(q: Quantified) -> Quantified:
@@ -86,20 +86,10 @@ def _terms(expr: Expr, op: BinaryOperator) -> Iterator[Expr]:
 
 
 def _unique(terms: Iterable[Expr]) -> Iterator[Expr]:
-    """Intern shallow node shapes to compare deep terms without recursive dataclass hashes."""
-    shapes: dict[Expr, int] = {}
-    indices: dict[int, int] = {}
+    expressions = ExpressionIndex()
     seen: set[int] = set()
-
-    def child_index(child: Expr) -> IntLit:
-        return IntLit(indices[id(child)])
-
     for term in terms:
-        for node in postorder(term):
-            if id(node) not in indices:
-                shape = map_children(node, child_index)
-                indices[id(node)] = shapes.setdefault(shape, len(shapes))
-        index = indices[id(term)]
+        index = expressions.key(term)
         if index not in seen:
             seen.add(index)
             yield term

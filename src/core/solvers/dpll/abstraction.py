@@ -19,6 +19,7 @@ from core.lang.models import (
 from core.lang.models import BinaryOperator as Op
 from core.solvers.dpll.models import Abstraction, PAnd, PConst, PNot, POr, Proposition, PVar
 from core.typecheck.service import infer_type
+from core.wp.substitution import ExpressionIndex
 
 
 def _is_boolean(expr: Expr, env: dict[str, Type]) -> bool:
@@ -84,7 +85,7 @@ def _binary(op: Op, left: Proposition, right: Proposition) -> Proposition:
 def abstract(expr: Expr, env: dict[str, Type]) -> Abstraction:
     """Replace equal opaque subterms by the same atom, ignoring source spans.
 
-    Visit a shared AST node once without descending into opaque subterms.
+    Compare opaque subterms structurally without interpreting arithmetic.
 
     Args:
         expr: Boolean expression to translate.
@@ -94,7 +95,8 @@ def abstract(expr: Expr, env: dict[str, Type]) -> Abstraction:
         A formula, the original variable numbers and whether no atoms were needed.
     """
     variables: dict[str, int] = {}
-    atoms: dict[Expr, int] = {}
+    atoms: dict[int, int] = {}
+    expressions = ExpressionIndex()
     translated: dict[int, Proposition] = {}
     pending = [(expr, False)]
 
@@ -129,7 +131,8 @@ def abstract(expr: Expr, env: dict[str, Type]) -> Abstraction:
                 | Call()
                 | Store()
             ):
-                proposition = PVar(atoms.setdefault(node, len(variables) + len(atoms) + 1))
+                atom = expressions.key(node)
+                proposition = PVar(atoms.setdefault(atom, len(variables) + len(atoms) + 1))
             case _:
                 assert_never(node)
         translated[key] = proposition

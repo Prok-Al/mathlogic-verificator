@@ -67,3 +67,15 @@ def test_numeric_atoms_and_boolean_variables_never_alias() -> None:
     negative = BinaryOp(Op.LT, X, IntLit(0))
     assert isinstance(_check(implies(positive, A)), Unknown)
     assert isinstance(_check(implies(positive, negative)), Unknown)
+
+
+def test_deep_arithmetic_atoms_are_compared_structurally() -> None:
+    def comparison(start: int) -> Expr:
+        term: Expr = IntLit(start)
+        for _ in range(1200):
+            term = BinaryOp(Op.ADD, term, X)
+        return BinaryOp(Op.GE, term, IntLit(0))
+
+    assert isinstance(_check(comparison(0)), Unknown)
+    assert _check(implies(comparison(0), comparison(0))) == Proved()
+    assert isinstance(_check(implies(comparison(0), comparison(1))), Unknown)
