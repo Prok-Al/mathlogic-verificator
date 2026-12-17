@@ -376,14 +376,19 @@ Verdict = Proved | Failed | Unknown
 
 class Solver(ABC):
     name: ClassVar[str]
+    poly_max_len: int | None = None
 
     @abstractmethod
     def check(self, vc: VerificationCondition, env: dict[str, Type]) -> Verdict: ...
+
+    def check_with_smtlib(
+        self, vc: VerificationCondition, env: dict[str, Type]
+    ) -> tuple[Verdict, str | None]: ...
 ```
 
 - `env`: типы переменных функции (`Function.env()`), нужны для выбора сортов в Z3 и для булевой абстракции в DPLL.
 - `Failed.model`: ключи являются **именами переменных программы**; служебные и переименованные связанные переменные в модель не попадают.
-- `Z3Solver` дополнительно предоставляет `to_smtlib(vc, env) -> str` для показа в UI.
+- Для отчёта `check_with_smtlib` возвращает вердикт и текст SMT-LIB из того же экземпляра Z3 с уточнениями НОД. DPLL возвращает `None` вместо SMT-LIB. Для отдельного экспорта у `Z3Solver` есть `to_smtlib(vc, env) -> str`.
 
 ### 3.5 Интерпретатор: `core/interpreter/`
 
@@ -409,6 +414,8 @@ class ExecutionResult:
     final_state: dict[str, Value]
     violation: Violation | None
     steps: int
+    stop_reason: str | None = None
+    max_quantifier_radius: int | None = None
 
 
 class Interpreter:
@@ -436,7 +443,7 @@ class Interpreter:
 
 `WpResult` содержит `formula: Expr` и `conditions: list[VerificationCondition]` (VC циклов, собранные по ходу). Параметр `function` нужен для `id` условий.
 
-Вспомогательные конструкторы формул лежат в `core/lang/builders.py`: `conjoin` (пустой список даёт `true`), `implies`, `negate`, константы `TRUE` и `FALSE`. Печать формул: `core/lang/printer.py`, `to_text(expr, unicode=True)`; результат всегда разбирается парсером обратно.
+Вспомогательные конструкторы формул лежат в `core/lang/builders.py`. Это `conjoin` (пустой список даёт `true`), `implies`, `negate`, константы `TRUE` и `FALSE`. В `core/lang/printer.py` функция `to_text(expr, unicode=True)` печатает формулу, которую можно вставить в аннотацию, включая `store`. Для отчёта задаётся `max_chars=100_000`. Более длинная формула обозначается `…`. Проверка и экспорт SMT-LIB используют полную формулу.
 
 ### 3.7 Отчёт: `core/verifier/schemas.py` (pydantic)
 
@@ -474,6 +481,7 @@ class VcReport(BaseModel):
     smtlib: str | None
     status: Status
     counterexample: dict[str, str] | None
+    counterexample_previews: dict[str, str] = Field(default_factory=dict)
     reason: str | None
     explanation: ExplanationSchema | None
 
@@ -499,6 +507,8 @@ class ViolationSchema(BaseModel):
 
 class RunReport(BaseModel):
     function: str
+    stop_reason: str | None = None
+    quantifier_notice: str | None = None
     outputs: dict[str, str]
     violation: ViolationSchema | None
     steps: int
@@ -507,7 +517,9 @@ class RunReport(BaseModel):
 
 Пример заполненного отчёта для разработки интерфейса: `examples/mock-report.json`.
 
-Значения в `counterexample` и `explanation` уже отформатированы в строки через `format_value` (`"3/4"`, `"[1, 0, -2]"`, `"true"`).
+Значения в `counterexample` и `explanation` уже отформатированы в строки через `format_value` (`"3/4"`, `"[1, 0, -2]"`, `"true"`). Для повторного запуска используются полные значения. Поле `counterexample_previews` содержит сокращённые записи длинных многочленов только для показа в CLI и UI.
+
+При ложном `assume` причину остановки содержит `stop_reason`, поле `outputs` пустое, а `violation` равно `None`. Если при запуске вычислялись кванторы, `quantifier_notice` сообщает о приближённой проверке и максимальном радиусе перебора.
 
 `explanation` заполняется только для проваленных VC вида `ENTRY`: `VerifierService` берёт значения параметров из модели, запускает интерпретатор и сообщает, какая аннотация и в какой строке нарушилась. Для VC циклов модель описывает **произвольное состояние на итерации**, а не входные данные, и UI должен это явно писать.
 
@@ -534,6 +546,7 @@ class RunReport(BaseModel):
 | `z3_timeout_ms` | `5000` | Таймаут Z3 на одно VC |
 | `interpreter_max_steps` | `100000` | Лимит шагов интерпретатора |
 | `quantifier_check_range` | `32` | Радиус перебора при проверке кванторов в интерпретаторе |
+| `quantifier_max_iterations` | `100000` | Суммарный лимит вычислений тел кванторов за запуск, отдельно от счётчика команд |
 | `model_poly_max_len` | `16` | Сколько коэффициентов многочлена показывать в контрпримере |
 | `examples_dir` | `examples` | Каталог библиотеки программ |
 | `frontend_dist` | `frontend/dist` | Собранный фронтенд, раздаётся API |

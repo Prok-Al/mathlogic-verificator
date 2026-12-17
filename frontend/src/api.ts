@@ -28,6 +28,7 @@ export interface Condition {
   formula: string
   smtlib: string | null
   counterexample: Values | null
+  counterexample_previews: Values
   explanation: Explanation | null
   reason: string | null
 }
@@ -47,6 +48,8 @@ export interface VerificationReport {
 
 export interface RunReport {
   function: string
+  stop_reason: string | null
+  quantifier_notice: string | null
   outputs: Values
   steps: number
   errors: Diagnostic[]

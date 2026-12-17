@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from rich.console import Console
 from rich.panel import Panel
@@ -21,28 +21,43 @@ def verdict(status: Status) -> Text:
     return Text(label, style=color)
 
 
+def summary(status: Status, functions: Iterable[FunctionReport]) -> Text:
+    if status == "failed" and not any(
+        vc.kind is VcKind.ENTRY and vc.status == "failed"
+        for function in functions
+        for vc in function.conditions
+    ):
+        return Text("✘ Не доказано", style="yellow")
+    return verdict(status)
+
+
 def located(message: str, span: SpanSchema | None) -> str:
     if span is None:
         return message
     return f"Строка {span.line}, столбец {span.column}. {message}"
 
 
-def assignments(values: Mapping[str, str]) -> str:
-    return ", ".join(f"{key} = {value}" for key, value in values.items())
+def assignments(values: Mapping[str, str], previews: Mapping[str, str] | None = None) -> str:
+    display = previews or {}
+    return ", ".join(f"{key} = {display.get(key, value)}" for key, value in values.items())
 
 
 def _counterexample(vc: VcReport) -> Panel:
     lines = []
     if vc.kind is not VcKind.ENTRY:
-        lines.append("Произвольное состояние на итерации цикла")
+        lines.append(
+            "Произвольное состояние на итерации цикла может быть недостижимо при запуске. "
+            "Проверьте инвариант и тело цикла."
+        )
     if vc.counterexample:
-        lines.append(assignments(vc.counterexample))
+        lines.append(assignments(vc.counterexample, vc.counterexample_previews))
     else:
         lines.append("Формула опровергнута без значений переменных")
     explanation = vc.explanation
     if explanation:
         if explanation.inputs:
-            lines.append(f"Входные данные — {assignments(explanation.inputs)}")
+            inputs = assignments(explanation.inputs, vc.counterexample_previews)
+            lines.append(f"Входные данные — {inputs}")
         if explanation.outputs:
             lines.append(f"Результат — {assignments(explanation.outputs)}")
         lines.append(located(explanation.message, explanation.span))
@@ -66,4 +81,6 @@ def show_function(function: FunctionReport, show_smt: bool) -> None:
         if show_smt and vc.smtlib:
             console.print(f"SMT-LIB · {vc.id}", style="bold")
             console.print(vc.smtlib, soft_wrap=True)
-    console.print(function.name, verdict(function.status), f"({function.duration_ms} мс)")
+    console.print(
+        function.name, summary(function.status, [function]), f"({function.duration_ms} мс)"
+    )

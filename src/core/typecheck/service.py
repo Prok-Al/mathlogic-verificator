@@ -169,8 +169,12 @@ class _Checker:
                     case Index(target, index):
                         children = (target, index)
                     case Store(target, index, value):
+                        if not annotation:
+                            self.error(node, "Вызов store разрешён только в аннотациях")
                         children = (target, index, value)
                     case Quantified(_, name, var_type, body):
+                        if not annotation:
+                            self.error(node, "Кванторы разрешены только в аннотациях")
                         if name in self.env:
                             self.error(node, f"Имя '{name}' уже занято переменной функции")
                         if var_type is not Type.INT:

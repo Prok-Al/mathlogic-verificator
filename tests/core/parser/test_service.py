@@ -16,6 +16,7 @@ from core.lang.models import (
     Seq,
     Skip,
     Span,
+    Store,
     UnaryOp,
     UnaryOperator,
     Var,
@@ -70,6 +71,13 @@ def test_precedence(parser: ParserService, source: str, expected: str) -> None:
     formula = expr(parser, source)
     assert to_text(formula, unicode=False) == expected
     assert expr(parser, expected) == formula
+
+
+def test_generated_store_round_trip(parser: ParserService) -> None:
+    formula = Index(Store(Var("p"), IntLit(0), IntLit(1)), IntLit(0))
+    assert expr(parser, to_text(formula)) == formula
+    with pytest.raises(ParseError, match="3 аргумента"):
+        expr(parser, "store(p, 0)")
 
 
 def test_nested_if_and_empty_blocks(parser: ParserService) -> None:

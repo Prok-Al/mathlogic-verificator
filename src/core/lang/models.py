@@ -131,10 +131,7 @@ class Call(Node):
 
 @dataclass(frozen=True, slots=True)
 class Store(Node):
-    """Functional polynomial update produced by wp for ``p[i] := e``.
-
-    It never appears in parsed programs, only in generated formulas.
-    """
+    """Functional polynomial update used in annotations and wp for ``p[i] := e``."""
 
     target: Expr
     index: Expr

@@ -26,3 +26,5 @@ class ExecutionResult:
     final_state: dict[str, Value]
     violation: Violation | None
     steps: int
+    stop_reason: str | None = None
+    max_quantifier_radius: int | None = None

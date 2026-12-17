@@ -18,6 +18,8 @@ from core.lang.models import (
     If,
     IndexAssign,
     IntLit,
+    Quantified,
+    Quantifier,
     Seq,
     Skip,
     Span,
@@ -110,12 +112,23 @@ def test_invariant_checked_after_last_iteration_even_when_guard_becomes_false() 
     assert result.steps == 3
 
 
-def test_false_assumption_skips_rest_and_postcondition(caplog: pytest.LogCaptureFixture) -> None:
+def test_false_assumption_skips_rest_and_postcondition() -> None:
     body = Seq((Assume(TRUE), Assume(FALSE), Assert(FALSE)))
     result = Interpreter(10, 1).run(function(body, ensures=(FALSE,)), {})
     assert result.violation is None
     assert result.steps == 2
-    assert "Допущение не выполнено" in caplog.text
+    assert result.stop_reason is not None
+    assert "Допущение не выполнено" in result.stop_reason
+
+
+def test_report_tracks_only_evaluated_quantifiers_in_the_current_run() -> None:
+    check = Quantified(Quantifier.FORALL, "k", Type.INT, TRUE)
+    body = Seq((Assign("r", IntLit(-7)), Assert(check), Assign("r", ONE)))
+    interpreter = Interpreter(10, 2)
+    result = interpreter.run(function(body, returns=(RESULT,), ensures=(check,)), {})
+    assert result.max_quantifier_radius == 7
+    skipped = interpreter.run(function(Assert(BinaryOp(Op.OR, TRUE, check))), {})
+    assert skipped.max_quantifier_radius is None
 
 
 @pytest.mark.parametrize("index", [-1, 2])

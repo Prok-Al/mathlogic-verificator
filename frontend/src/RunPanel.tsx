@@ -93,7 +93,11 @@ export function RunPanel({ functions, form, change, run, jump, back, busy }: Pro
           {result.violation && <Issue issue={result.violation} jump={jump} />}
           {!result.errors.length && (
             <>
-              {!result.violation && <h3>Выполнено</h3>}
+              {result.stop_reason && <p className="note">{result.stop_reason}</p>}
+              {!result.violation && !result.stop_reason && (
+                <h3>{result.quantifier_notice ? 'Запуск завершён' : 'Выполнено'}</h3>
+              )}
+              {result.quantifier_notice && <p className="note">{result.quantifier_notice}</p>}
               <Variables values={result.outputs} />
               <p className="note">Шагов: {result.steps}</p>
             </>

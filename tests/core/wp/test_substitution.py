@@ -14,10 +14,17 @@ from core.lang.models import (
     Var,
 )
 from core.lang.models import BinaryOperator as Op
-from core.wp.substitution import free_vars, map_children, postorder, substitute
+from core.wp.substitution import ExpressionIndex, free_vars, map_children, postorder, substitute
 
 x, k, p = Var("x"), Var("k"), Var("p")
 one = IntLit(1)
+
+
+def test_structural_keys_ignore_spans_but_preserve_operand_order() -> None:
+    index = ExpressionIndex()
+    key = index.key(BinaryOp(Op.SUB, x, one))
+    assert index.key(BinaryOp(Op.SUB, Var("x", span=Span(1, 1, 1, 2)), one)) == key
+    assert index.key(BinaryOp(Op.SUB, one, x)) != key
 
 
 def test_children_keep_locations_and_do_not_rewrite_grandchildren() -> None:

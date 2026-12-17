@@ -1,4 +1,5 @@
 from dataclasses import replace
+from decimal import Decimal
 from typing import Literal
 
 from lark import Token, Transformer_NonRecursive, v_args
@@ -27,6 +28,7 @@ from core.lang.models import (
     Seq,
     Skip,
     Span,
+    Store,
     Type,
     UnaryOp,
     UnaryOperator,
@@ -197,12 +199,7 @@ class AstTransformer(Transformer_NonRecursive[Token, Program]):
         return Index(target, index, span=_span(meta))
 
     def integer(self, meta: Meta, token: Token) -> IntLit:
-        digits = str(token)
-        value = 0
-        for start in range(0, len(digits), 500):
-            chunk = digits[start : start + 500]
-            value = value * 10 ** len(chunk) + int(chunk)
-        return IntLit(value, span=_span(meta))
+        return IntLit(int(Decimal(str(token))), span=_span(meta))
 
     def true_literal(self, meta: Meta) -> BoolLit:
         return BoolLit(True, span=_span(meta))
@@ -213,7 +210,11 @@ class AstTransformer(Transformer_NonRecursive[Token, Program]):
     def variable(self, meta: Meta, token: Token) -> Var:
         return Var(str(token), span=_span(meta))
 
-    def call(self, meta: Meta, token: Token, args: tuple[Expr, ...]) -> Call:
+    def call(self, meta: Meta, token: Token, args: tuple[Expr, ...]) -> Call | Store:
+        if token == "store":
+            if len(args) != 3:
+                raise ParseError([Diagnostic("Функция store ожидает 3 аргумента", _span(meta))])
+            return Store(*args, span=_span(meta))
         try:
             builtin = Builtin(str(token))
         except ValueError:

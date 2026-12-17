@@ -51,6 +51,7 @@ class CoreProvider(Provider):
         return Interpreter(
             max_steps=settings.interpreter_max_steps,
             quantifier_range=settings.quantifier_check_range,
+            quantifier_max_iterations=settings.quantifier_max_iterations,
         )
 
     @provide

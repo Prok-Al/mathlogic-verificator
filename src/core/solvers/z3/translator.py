@@ -94,15 +94,23 @@ class Translator:
                 assert_never(var_type)
 
     def _translate(self, expr: Expr) -> Term:
+        """Reuse shared terms only within the same quantifier scope."""
         pending: list[tuple[Expr, Mapping[str, z3.ArithRef], int | None]] = [(expr, {}, None)]
         values: list[Term] = []
+        memo: dict[int, Term] = {}
+        outer_scopes: list[dict[int, Term]] = []
         while pending:
             node, scope, arity = pending.pop()
             if arity is None:
+                if id(node) in memo:
+                    values.append(memo[id(node)])
+                    continue
                 if isinstance(node, Quantified):
                     if node.var_type is not Type.INT:
                         raise ValueError("Квантор поддерживает только целочисленные переменные")
                     scope = {**scope, node.var: z3.FreshInt("q", ctx=self._context)}
+                    outer_scopes.append(memo)
+                    memo = {}
                 children = _children(node)
                 pending.append((node, scope, len(children)))
                 pending.extend((child, scope, None) for child in reversed(children))
@@ -110,7 +118,11 @@ class Translator:
                 terms = tuple(values[-arity:]) if arity else ()
                 if arity:
                     del values[-arity:]
-                values.append(self._combine(node, scope, terms))
+                if isinstance(node, Quantified):
+                    memo = outer_scopes.pop()
+                term = self._combine(node, scope, terms)
+                memo[id(node)] = term
+                values.append(term)
         return values.pop()
 
     def _combine(
@@ -176,8 +188,12 @@ class Translator:
 def _uses_bound_variable(call: Call, scope: Mapping[str, z3.ArithRef]) -> bool:
     """Check whether either GCD argument refers to an enclosing quantifier."""
     pending = list(call.args)
+    seen: set[int] = set()
     while pending:
         expr = pending.pop()
+        if id(expr) in seen:
+            continue
+        seen.add(id(expr))
         match expr:
             case Var(name) if name in scope:
                 return True

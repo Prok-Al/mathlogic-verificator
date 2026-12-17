@@ -1,6 +1,6 @@
 from typing import Literal, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.interpreter.models import Violation, ViolationKind
 from core.lang.exceptions import Diagnostic
@@ -53,6 +53,7 @@ class VcReport(BaseModel):
     smtlib: str | None
     status: Status
     counterexample: dict[str, str] | None
+    counterexample_previews: dict[str, str] = Field(default_factory=dict)
     reason: str | None
     explanation: ExplanationSchema | None
 
@@ -88,6 +89,8 @@ class ViolationSchema(BaseModel):
 
 class RunReport(BaseModel):
     function: str
+    stop_reason: str | None = None
+    quantifier_notice: str | None = None
     outputs: dict[str, str]
     violation: ViolationSchema | None
     steps: int

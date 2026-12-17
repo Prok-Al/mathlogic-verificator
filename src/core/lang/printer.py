@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import assert_never
 
 from core.lang.models import (
@@ -60,12 +61,12 @@ UNICODE_QUANTIFIERS: dict[Quantifier, str] = {
 }
 
 
-def to_text(expr: Expr, unicode: bool = True) -> str:
+def to_text(expr: Expr, unicode: bool = True, *, max_chars: int | None = None) -> str:
     """Render an expression as source text with the minimal set of parentheses.
 
-    The output is valid input for the parser in both modes.
+    Return an ellipsis instead of a partial formula when a display budget is exceeded.
     """
-    return _Printer(unicode).render(expr)
+    return _Printer(unicode).render(expr, max_chars)
 
 
 type _Part = str | tuple[Expr, int]
@@ -82,15 +83,19 @@ class _Printer:
     def __init__(self, unicode: bool) -> None:
         self._unicode = unicode
 
-    def render(self, expr: Expr) -> str:
+    def render(self, expr: Expr, max_chars: int | None) -> str:
         """Emit tokens iteratively, reusing shared ranges without their outer parentheses."""
         output: list[str] = []
+        size = 0
         rendered: dict[int, tuple[int, slice]] = {}
         pending: list[_Part | _End] = [(expr, QUANTIFIER_LEVEL)]
         while pending:
+            if max_chars is not None and size > max_chars:
+                return "…"
             part = pending.pop()
             if isinstance(part, str):
                 output.append(part)
+                size += len(part)
                 continue
             if isinstance(part, _End):
                 rendered[part.key] = part.level, slice(part.start, len(output))
@@ -102,11 +107,13 @@ class _Printer:
                 level, span = rendered[key]
                 text = "".join(output[span])
                 output.append(f"({text})" if level < minimum else text)
+                size += len(output[-1])
                 continue
 
             level, parts = self._parts(node)
             if level < minimum:
                 output.append("(")
+                size += 1
                 pending.append(")")
             pending.append(_End(key, level, len(output)))
             pending.extend(reversed(parts))
@@ -116,7 +123,7 @@ class _Printer:
         match expr:
             case IntLit(value=value):
                 level = UNARY_LEVEL if value < 0 else ATOM_LEVEL
-                return level, (str(value),)
+                return level, (str(Decimal(value)),)
             case BoolLit(value=value):
                 return ATOM_LEVEL, ("true" if value else "false",)
             case Var(name=name):

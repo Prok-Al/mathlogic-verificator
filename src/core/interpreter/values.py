@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from fractions import Fraction
 from typing import assert_never
 
@@ -12,10 +13,7 @@ _BOOLEANS = {"true": True, "false": False, "истина": True, "ложь": Fal
 
 def _integer(text: str) -> int:
     if _INTEGER.fullmatch(text):
-        try:
-            return int(text)
-        except ValueError:
-            raise ValueError("Слишком длинная запись целого числа") from None
+        return int(Decimal(text))
     raise ValueError("Ожидалось целое число")
 
 
@@ -38,10 +36,7 @@ def parse_value(text: str, type: Type) -> Value:
             return _integer(text)
         case Type.RAT:
             if _DECIMAL.fullmatch(text):
-                try:
-                    return Fraction(text)
-                except ValueError:
-                    raise ValueError("Слишком длинная запись числа") from None
+                return Fraction(Decimal(text))
             if "/" in text:
                 numerator, denominator = text.split("/", 1)
                 a, b = _integer(numerator.strip()), _integer(denominator.strip())
@@ -68,4 +63,10 @@ def parse_value(text: str, type: Type) -> Value:
 def format_value(value: Value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
-    return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(str(Decimal(item)) for item in value) + "]"
+    if isinstance(value, Fraction):
+        if value.denominator != 1:
+            return f"{Decimal(value.numerator)}/{Decimal(value.denominator)}"
+        value = value.numerator
+    return str(Decimal(value))

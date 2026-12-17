@@ -1,3 +1,4 @@
+from decimal import Decimal
 from fractions import Fraction
 from math import gcd
 from typing import Never, assert_never
@@ -22,6 +23,7 @@ from core.lang.models import (
 )
 from core.lang.models import BinaryOperator as Op
 from core.solvers.models import Value
+from shared.config import DEFAULT_QUANTIFIER_MAX_ITERATIONS
 
 
 def fault(node: Node, message: str) -> Never:
@@ -30,7 +32,7 @@ def fault(node: Node, message: str) -> Never:
 
 def check_index(node: Node, poly: list[int], index: int) -> None:
     if not 0 <= index < len(poly):
-        fault(node, f"Индекс {index} выходит за границы многочлена длины {len(poly)}")
+        fault(node, f"Индекс {Decimal(index)} выходит за границы многочлена длины {len(poly)}")
 
 
 def _binary(node: BinaryOp, left: Value, right: Value) -> Value:
@@ -99,9 +101,17 @@ def _call(node: Call, args: list[Value]) -> Value:
 class Evaluator:
     """Evaluate type-checked expressions in the current state of a single run."""
 
-    def __init__(self, state: dict[str, Value], quantifier_range: int) -> None:
+    def __init__(
+        self,
+        state: dict[str, Value],
+        quantifier_range: int,
+        max_iterations: int = DEFAULT_QUANTIFIER_MAX_ITERATIONS,
+    ) -> None:
         self.state = state
         self._quantifier_range = quantifier_range
+        self._max_iterations = max_iterations
+        self._iterations = 0
+        self.max_quantifier_radius: int | None = None
 
     def read(self, node: Node, name: str) -> Value:
         if name not in self.state:
@@ -190,6 +200,7 @@ class Evaluator:
                 case Quantified(quantifier, name, _, body):
                     if radius is None:
                         radius = self._radius()
+                        self.max_quantifier_radius = max(self.max_quantifier_radius or 0, radius)
                     if not ready:
                         bindings.setdefault(name, []).append(-radius)
                     else:
@@ -199,6 +210,13 @@ class Evaluator:
                             continue
                         values.pop()
                         bindings[name][-1] += 1
+                    if self._iterations >= self._max_iterations:
+                        fault(
+                            node,
+                            f"Превышен лимит перебора кванторов ({self._max_iterations}). "
+                            f"Проверка при R = {Decimal(radius)} не завершена.",
+                        )
+                    self._iterations += 1
                     pending.extend(((node, True), (body, False)))
                 case _:
                     assert_never(node)

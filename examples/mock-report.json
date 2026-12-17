@@ -20,6 +20,7 @@
           "formula": "a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) → a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) ∧ gcd(a, b) == gcd(a, b)",
           "smtlib": "(declare-const a Int)\n(declare-const b Int)\n(assert (not (=> (and (>= a 0) (>= b 0)) true)))\n(check-sat)",
           "status": "proved",
+          "counterexample_previews": {},
           "counterexample": null,
           "reason": null,
           "explanation": null
@@ -37,6 +38,7 @@
           "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ y ≠ 0 → y ≥ 0 ∧ x % y ≥ 0 ∧ (y > 0 ∨ x % y > 0) ∧ gcd(y, x % y) == gcd(a, b)",
           "smtlib": null,
           "status": "proved",
+          "counterexample_previews": {},
           "counterexample": null,
           "reason": null,
           "explanation": null
@@ -54,6 +56,7 @@
           "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ ¬(y ≠ 0) → x > 0 ∧ x == gcd(a, b)",
           "smtlib": null,
           "status": "proved",
+          "counterexample_previews": {},
           "counterexample": null,
           "reason": null,
           "explanation": null
@@ -78,6 +81,7 @@
           "formula": "a ≥ 0 ∧ b ≥ 0 → a ≥ 0 ∧ b ≥ 0 ∧ (a > 0 ∨ b > 0) ∧ gcd(a, b) == gcd(a, b)",
           "smtlib": null,
           "status": "failed",
+          "counterexample_previews": {},
           "counterexample": {
             "a": "0",
             "b": "0",
@@ -112,9 +116,10 @@
             "end_line": 7,
             "end_column": 17
           },
-          "formula": "…",
+          "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ y ≠ 0 → y ≥ 0 ∧ x % y ≥ 0 ∧ (y > 0 ∨ x % y > 0) ∧ gcd(y, x % y) == gcd(a, b)",
           "smtlib": null,
           "status": "proved",
+          "counterexample_previews": {},
           "counterexample": null,
           "reason": null,
           "explanation": null
@@ -129,9 +134,10 @@
             "end_line": 7,
             "end_column": 17
           },
-          "formula": "…",
+          "formula": "x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) ∧ gcd(x, y) == gcd(a, b) ∧ ¬(y ≠ 0) → x > 0 ∧ x == gcd(a, b)",
           "smtlib": null,
           "status": "unknown",
+          "counterexample_previews": {},
           "counterexample": null,
           "reason": "timeout",
           "explanation": null

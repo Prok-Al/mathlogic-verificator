@@ -75,6 +75,24 @@ def postorder(expr: Expr) -> Iterator[Expr]:
             pending.extend((child, False) for child in reversed(_children(node)))
 
 
+class ExpressionIndex:
+    """Assign equal IDs to equal trees without hashing recursively or comparing spans."""
+
+    def __init__(self) -> None:
+        self._shapes: dict[Expr, int] = {}
+
+    def key(self, expr: Expr) -> int:
+        indices: dict[int, int] = {}
+
+        def child_index(child: Expr) -> IntLit:
+            return IntLit(indices[id(child)])
+
+        for node in postorder(expr):
+            shape = map_children(node, child_index)
+            indices[id(node)] = self._shapes.setdefault(shape, len(self._shapes))
+        return indices[id(expr)]
+
+
 def _names(expr: Expr, *, include_bound: bool) -> frozenset[str]:
     names: dict[int, frozenset[str]] = {}
     for node in postorder(expr):

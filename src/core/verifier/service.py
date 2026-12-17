@@ -1,5 +1,6 @@
 import time
 from collections.abc import Iterable, Mapping
+from decimal import Decimal
 
 from core.interpreter.service import Interpreter
 from core.interpreter.values import format_value, parse_value
@@ -7,7 +8,7 @@ from core.lang.exceptions import Diagnostic, VerificatorError
 from core.lang.models import Function, Program, Type
 from core.lang.printer import to_text
 from core.parser.service import ParserService
-from core.solvers.base import SmtLibExporter, Solver
+from core.solvers.base import Solver
 from core.solvers.models import Failed, Proved, Unknown, Value
 from core.solvers.registry import SolverRegistry
 from core.typecheck.service import TypeChecker
@@ -26,10 +27,17 @@ from core.verifier.schemas import (
     ViolationSchema,
 )
 
-NO_VIOLATION_MESSAGE = (
-    "На этих входных данных интерпретатор не обнаружил нарушений: "
-    "контрпример может опираться на кванторы, которые интерпретатор проверяет приближённо."
-)
+NO_VIOLATION_MESSAGE = "На этих входных данных интерпретатор не обнаружил нарушений."
+MAX_FORMULA_CHARS = 100_000
+
+
+def _quantifier_notice(radius: int | None) -> str | None:
+    if radius is None:
+        return None
+    return (
+        "Кванторы проверены приближённо. Максимальный радиус перебора "
+        f"R = {Decimal(radius)}. За пределами [−R, R] результат может измениться."
+    )
 
 
 class VerifierService:
@@ -80,6 +88,8 @@ class VerifierService:
         return RunReport(
             function=function_name,
             outputs=_format_values(result.outputs),
+            stop_reason=result.stop_reason,
+            quantifier_notice=_quantifier_notice(result.max_quantifier_radius),
             violation=ViolationSchema.from_domain(result.violation),
             steps=result.steps,
             errors=[],
@@ -111,10 +121,10 @@ class VerifierService:
         vc: VerificationCondition,
         backend: Solver,
     ) -> VcReport:
-        verdict = backend.check(vc, env)
-        smtlib = backend.to_smtlib(vc, env) if isinstance(backend, SmtLibExporter) else None
+        verdict, smtlib = backend.check_with_smtlib(vc, env)
         status: Status
         counterexample: dict[str, str] | None = None
+        previews: dict[str, str] = {}
         reason: str | None = None
         explanation: ExplanationSchema | None = None
         match verdict:
@@ -123,6 +133,7 @@ class VerifierService:
             case Failed(model=model):
                 status = "failed"
                 counterexample = _format_values(model)
+                previews = _polynomial_previews(model, backend.poly_max_len)
                 if vc.kind is VcKind.ENTRY:
                     explanation = self._explain(function, model)
             case Unknown(reason=unknown_reason):
@@ -133,10 +144,11 @@ class VerifierService:
             kind=vc.kind,
             description=vc.description,
             span=SpanSchema.from_domain(vc.span),
-            formula=to_text(vc.formula),
+            formula=to_text(vc.formula, max_chars=MAX_FORMULA_CHARS),
             smtlib=smtlib,
             status=status,
             counterexample=counterexample,
+            counterexample_previews=previews,
             reason=reason,
             explanation=explanation,
         )
@@ -157,10 +169,12 @@ class VerifierService:
                 span=SpanSchema.from_domain(first.span),
             )
         violation = result.violation
+        message = violation.message if violation else result.stop_reason or NO_VIOLATION_MESSAGE
+        notice = _quantifier_notice(result.max_quantifier_radius)
         return ExplanationSchema(
             inputs=formatted_inputs,
             outputs=_format_values(result.outputs),
-            message=NO_VIOLATION_MESSAGE if violation is None else violation.message,
+            message=f"{message} {notice}" if notice else message,
             span=None if violation is None else SpanSchema.from_domain(violation.span),
         )
 
@@ -203,6 +217,17 @@ def _parse_inputs(function: Function, inputs: Mapping[str, str]) -> dict[str, Va
 
 def _format_values(values: Mapping[str, Value]) -> dict[str, str]:
     return {name: format_value(value) for name, value in values.items()}
+
+
+def _polynomial_previews(model: Mapping[str, Value], limit: int | None) -> dict[str, str]:
+    previews: dict[str, str] = {}
+    if limit is None:
+        return previews
+    for name, value in model.items():
+        if isinstance(value, list) and len(value) > limit:
+            prefix = format_value(value[:limit])[1:-1] + ", " if limit else ""
+            previews[name] = f"[{prefix}…] (длина {len(value)})"
+    return previews
 
 
 def _diagnostics(error: VerificatorError) -> list[DiagnosticSchema]:

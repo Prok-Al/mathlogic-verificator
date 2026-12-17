@@ -22,6 +22,7 @@ from core.lang.models import (
 )
 from core.solvers.models import Failed, Proved, Unknown
 from core.solvers.z3.service import Z3Solver
+from core.solvers.z3.translator import Translator
 from core.vc.models import VcKind, VerificationCondition
 
 
@@ -124,6 +125,37 @@ def test_quantifiers_and_smtlib_export() -> None:
     exported = z3.Solver()
     exported.from_string(solver.to_smtlib(vc, {"k": Type.RAT}))
     assert exported.check() == z3.unsat
+
+
+def test_shared_terms_are_translated_once_for_verdict_and_export(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    combine = Translator._combine
+
+    def counted(self, node, scope, terms):
+        nonlocal calls
+        calls += 1
+        return combine(self, node, scope, terms)
+
+    monkeypatch.setattr(Translator, "_combine", counted)
+    term: Expr = Var("a")
+    for _ in range(12):
+        term = BinaryOp(Op.EQ, term, term)
+    verdict, smtlib = Z3Solver(5000, 16).check_with_smtlib(condition(term), {"a": Type.BOOL})
+    assert calls == 13
+    assert verdict == Proved()
+    exported = z3.Solver()
+    exported.from_string(smtlib)
+    assert exported.check() == z3.unsat
+
+
+def test_shared_body_keeps_separate_quantifier_bindings() -> None:
+    body = BinaryOp(Op.EQ, Var("k"), IntLit(0))
+    universal = Quantified(Quantifier.FORALL, "k", Type.INT, body)
+    existential = Quantified(Quantifier.EXISTS, "k", Type.INT, body)
+    vc = condition(BinaryOp(Op.NE, universal, existential))
+    assert Z3Solver(5000, 16).check(vc, {}) == Proved()
 
 
 def test_unknown_preserves_solver_reason(monkeypatch: pytest.MonkeyPatch) -> None:

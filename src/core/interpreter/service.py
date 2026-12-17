@@ -1,4 +1,3 @@
-import logging
 from fractions import Fraction
 from typing import assert_never
 
@@ -19,8 +18,8 @@ from core.lang.models import (
     While,
 )
 from core.solvers.models import Value
+from shared.config import DEFAULT_QUANTIFIER_MAX_ITERATIONS
 
-_LOGGER = logging.getLogger(__name__)
 _MESSAGES = {
     ViolationKind.REQUIRES: "Нарушено предусловие",
     ViolationKind.ENSURES: "Нарушено постусловие",
@@ -39,9 +38,15 @@ def _assigned(value: Value, target: Type) -> Value:
 
 
 class Interpreter:
-    def __init__(self, max_steps: int, quantifier_range: int) -> None:
+    def __init__(
+        self,
+        max_steps: int,
+        quantifier_range: int,
+        quantifier_max_iterations: int = DEFAULT_QUANTIFIER_MAX_ITERATIONS,
+    ) -> None:
         self._max_steps = max_steps
         self._quantifier_range = quantifier_range
+        self._quantifier_max_iterations = quantifier_max_iterations
 
     def run(self, function: Function, inputs: dict[str, Value]) -> ExecutionResult:
         """Execute a function on concrete inputs checking its annotations.
@@ -55,14 +60,14 @@ class Interpreter:
 
         Raises:
             RuntimeFault: On division by zero, out-of-range index, uninitialized read
-                or step limit overflow.
+                or exceeding the command or quantifier iteration limits.
         """
         state: dict[str, Value] = {}
         for param in function.params:
             if param.name not in inputs:
                 fault(param, f"Не задано значение параметра '{param.name}'")
             state[param.name] = _assigned(inputs[param.name], param.type)
-        evaluator = Evaluator(state, self._quantifier_range)
+        evaluator = Evaluator(state, self._quantifier_range, self._quantifier_max_iterations)
         return _Execution(function, evaluator, self._max_steps).run()
 
 
@@ -82,12 +87,21 @@ class _Execution:
                 return Violation(kind, condition.span, _MESSAGES[kind])
         return None
 
-    def _result(self, violation: Violation | None) -> ExecutionResult:
+    def _result(
+        self, violation: Violation | None, *, stop_reason: str | None = None
+    ) -> ExecutionResult:
         state = self._evaluator.state
         outputs = {
             decl.name: state[decl.name] for decl in self._function.returns if decl.name in state
         }
-        return ExecutionResult(outputs, state, violation, self._steps)
+        return ExecutionResult(
+            outputs={} if stop_reason else outputs,
+            final_state=state,
+            violation=violation,
+            steps=self._steps,
+            stop_reason=stop_reason,
+            max_quantifier_radius=self._evaluator.max_quantifier_radius,
+        )
 
     def run(self) -> ExecutionResult:
         """Count executable statements, including each loop guard, but not grouping nodes."""
@@ -142,8 +156,9 @@ class _Execution:
                         )
                 case Assume(condition):
                     if not evaluate(condition):
-                        _LOGGER.warning("Допущение не выполнено. Выполнение остановлено.")
-                        return self._result(None)
+                        return self._result(
+                            None, stop_reason="Допущение не выполнено. Запуск остановлен на assume."
+                        )
                 case _:
                     assert_never(command)
 

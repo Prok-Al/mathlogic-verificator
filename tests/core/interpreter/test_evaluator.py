@@ -122,6 +122,16 @@ def test_quantifiers_include_exactly_the_bounded_domain(
     assert evaluator.evaluate(Quantified(Quantifier.FORALL, "k", Type.INT, bound)) is True
 
 
+def test_quantifier_limit_counts_actual_iterations_across_checks() -> None:
+    evaluator = Evaluator({}, 10**9, max_iterations=2)
+    decisive = Quantified(Quantifier.EXISTS, "i", Type.INT, TRUE)
+    assert evaluator.evaluate(decisive) is True
+    assert evaluator.evaluate(decisive) is True
+    with pytest.raises(RuntimeFault, match="лимит перебора") as error:
+        evaluator.evaluate(Quantified(Quantifier.FORALL, "k", Type.INT, TRUE, span=LINE))
+    assert error.value.diagnostics[0].span == LINE
+
+
 def test_nested_quantifiers_restore_shadowed_bindings_and_short_circuit() -> None:
     evaluator = Evaluator({}, 2)
     inner = Quantified(Quantifier.EXISTS, "k", Type.INT, BinaryOp(Op.EQ, K, ZERO))

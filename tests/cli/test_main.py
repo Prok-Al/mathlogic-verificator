@@ -34,6 +34,8 @@ def test_loop_counterexample_is_labeled_as_an_iteration_state() -> None:
     result = runner.invoke(app, ["verify", path])
     assert result.exit_code == 1
     assert "состояние на итерации" in result.output
+    assert "недостижимо" in result.output
+    assert "Итог ✘ Не доказано" in result.output
 
 
 def test_dpll_unknown_has_distinct_exit_code() -> None:
@@ -41,6 +43,35 @@ def test_dpll_unknown_has_distinct_exit_code() -> None:
     assert result.exit_code == 2, result.output
     assert "Неизвестно" in result.output
     assert "арифметику" in result.output
+
+
+def test_counterexample_display_limit_is_configurable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VERIFICATOR_MODEL_POLY_MAX_LEN", "2")
+    path = tmp_path / "poly.vrf"
+    path.write_text(
+        "function f(p: poly) returns () requires len(p) == 3 ensures p[2] != 99 {}",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["verify", str(path)])
+    assert result.exit_code == 1
+    assert "…] (длина 3)" in result.output
+    assert ", 99]" not in result.output
+    assert "Нарушено постусловие" in result.output
+
+
+def test_run_distinguishes_false_assumption_and_bounded_check(tmp_path: Path) -> None:
+    path = tmp_path / "bounded.vrf"
+    path.write_text(
+        "function f(n: int) returns (r: int) { r := 1; assume exists k: int :: k > n; }",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["run", str(path), "--function", "f", "--arg", "n=100"])
+    assert result.exit_code == 0
+    assert "Допущение не выполнено" in result.output
+    assert "R = 100" in result.output
+    assert "r = 1" not in result.output
 
 
 def test_verify_function_selection_and_aggregate_status(tmp_path: Path) -> None:
