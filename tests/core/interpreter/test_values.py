@@ -60,3 +60,14 @@ def test_round_trip(kind: Type, text: str, value: Value, formatted: str) -> None
 def test_bad_argument_is_a_localized_value_error(kind: Type, text: str) -> None:
     with pytest.raises(ValueError, match=r"[А-Яа-я]"):
         parse_value(text, kind)
+
+
+def test_values_beyond_python_decimal_string_limit() -> None:
+    digits = "1" + "0" * 5000
+    for kind, text in [
+        (Type.INT, f"-{digits}"),
+        (Type.RAT, f"{digits}/3"),
+        (Type.POLY, f"[{digits}]"),
+    ]:
+        assert format_value(parse_value(text, kind)) == text
+    assert parse_value(f"{digits}.5", Type.RAT) == Fraction(2 * 10**5000 + 1, 2)

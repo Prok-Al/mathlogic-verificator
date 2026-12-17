@@ -135,7 +135,7 @@ A6: ∀x,y. x ≥ 0 ∧ y ≥ 0 ∧ (x > 0 ∨ y > 0) → x % gcd(x, y) = 0 ∧ 
 | `int` | `.as_long()` |
 | `rat` | `Fraction(v.numerator_as_long(), v.denominator_as_long())` |
 | `bool` | `z3.is_true(v)` |
-| `poly` | Длина `L`; список `[Select(coeffs, i) for i in range(min(L, model_poly_max_len))]` |
+| `poly` | Все `L` коэффициентов для повторного запуска. Параметр `model_poly_max_len` ограничивает только показ в CLI и UI |
 
 ### Готово, когда
 

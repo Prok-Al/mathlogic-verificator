@@ -92,6 +92,15 @@ def test_shared_expression_uses_parentheses_for_each_position() -> None:
     assert to_text(op(BinaryOperator.IMPLIES, shared, shared)) == "(a → b) → a → b"
 
 
+def test_display_budget_counts_repeated_terms_and_parentheses() -> None:
+    term: Expr = a
+    for _ in range(10):
+        term = op(BinaryOperator.EQ, term, term)
+    text = to_text(term)
+    assert to_text(term, max_chars=len(text)) == text
+    assert to_text(term, max_chars=len(text) - 1) == "…"
+
+
 def test_deep_nested_operands_keep_parentheses() -> None:
     expr: Expr = a
     for _ in range(1200):

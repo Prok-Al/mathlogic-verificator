@@ -6,7 +6,7 @@ import typer
 from rich.table import Table
 from rich.text import Text
 
-from cli.output import assignments, console, located, show_function, verdict
+from cli.output import assignments, console, located, show_function, summary
 from core.lang.exceptions import VerificatorError
 from core.library.models import ExampleProgram
 from core.library.repository import ProgramRepository
@@ -78,7 +78,7 @@ def verify(
     for result in selected:
         show_function(result, show_smt)
     status = aggregate_status(f.status for f in selected)
-    console.print("Итог", verdict(status))
+    console.print("Итог", summary(status, selected))
     raise typer.Exit(_EXIT_CODES[status])
 
 
@@ -95,6 +95,10 @@ def run(
     with create_container() as container:
         report = container.get(VerifierService).run(source, function, inputs)
     _diagnostics(report.errors)
+    if report.stop_reason:
+        console.print(report.stop_reason, style="yellow")
+    if report.quantifier_notice:
+        console.print(report.quantifier_notice, style="yellow")
     if report.outputs:
         console.print(assignments(report.outputs))
     console.print(f"Выполнено шагов — {report.steps}")

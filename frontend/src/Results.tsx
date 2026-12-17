@@ -24,7 +24,7 @@ export function Issue({ issue, jump }: { issue: Diagnostic; jump: Jump }) {
       <div>
         {message}{' '}
         {span && (
-          <button className="link" onClick={() => jump(span)}>
+          <button type="button" className="link" onClick={() => jump(span)}>
             Строка {span.line}
           </button>
         )}
@@ -33,20 +33,20 @@ export function Issue({ issue, jump }: { issue: Diagnostic; jump: Jump }) {
   )
 }
 
-export function Variables({ values }: { values: Values }) {
+export function Variables({ values, previews }: { values: Values; previews?: Values }) {
   return (
     <div className="tags">
       {Object.entries(values).map(([name, value]) => (
         <span className="val" key={name}>
-          {name} = <em>{value}</em>
+          {name} = <em>{previews && Object.hasOwn(previews, name) ? previews[name] : value}</em>
         </span>
       ))}
     </div>
   )
 }
 
-function StateIcon({ status }: { status: Status }) {
-  const { icon: Icon, label } = states[status]
+function StateIcon({ status, label = states[status].label }: { status: Status; label?: string }) {
+  const { icon: Icon } = states[status]
   return (
     <span className={'state ' + status} title={label} aria-label={label}>
       <Icon />
@@ -81,14 +81,19 @@ function Counterexample({
   return (
     <>
       <h3>Контрпример</h3>
-      {kind !== 'entry' && <p className="note">Произвольное состояние на итерации цикла</p>}
-      <Variables values={inputs ?? counterexample} />
+      {kind !== 'entry' && (
+        <p className="note">
+          Это состояние допускает инвариант, но оно может быть недостижимо при запуске.
+          Проверьте инвариант и тело цикла.
+        </p>
+      )}
+      <Variables values={inputs ?? counterexample} previews={condition.counterexample_previews} />
       {inputs && Object.keys(otherValues).length > 0 && (
         <details className="additional">
           <summary className="mini">
             Остальные переменные <ChevronDown />
           </summary>
-          <Variables values={otherValues} />
+          <Variables values={otherValues} previews={condition.counterexample_previews} />
         </details>
       )}
       {explanation && <Issue issue={explanation} jump={jump} />}
@@ -104,14 +109,16 @@ function Counterexample({
 
 export function FunctionResult({ result, signature, jump, replay }: ResultProps) {
   const { status, conditions, name } = result
-  const { label } = states[status]
+  const loopFailure =
+    status === 'failed' && !conditions.some((c) => c.kind === 'entry' && c.status === 'failed')
+  const label = loopFailure ? 'Не доказано' : states[status].label
   const expanded = conditions.find((c) => c.status === status)
   return (
     <article>
       <div className="summary">
         <h2>{name}</h2>
         <span className={'status ' + status}>
-          <StateIcon status={status} />
+          <StateIcon status={status} label={label} />
           {label}
         </span>
       </div>
@@ -140,6 +147,11 @@ export function FunctionResult({ result, signature, jump, replay }: ResultProps)
             </p>
             {c.reason && (
               <p className="note">{c.reason === 'timeout' ? 'Истекло время проверки' : c.reason}</p>
+            )}
+            {c.formula === '…' && (
+              <p className="note">
+                Формула слишком длинная для показа. Решатель получил её целиком.
+              </p>
             )}
             {c.formula && c.formula !== '…' && (
               <details open>

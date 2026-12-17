@@ -46,6 +46,82 @@ def test_unknown_solver_is_rejected(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+def test_quantifier_in_assignment_is_rejected_by_both_endpoints(client: TestClient) -> None:
+    source = "function f(n: int) returns (r: bool) ensures r { r := exists k: int :: k > n; }"
+    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    run = client.post(
+        "/api/run", json={"source": source, "function": "f", "inputs": {"n": "100"}}
+    ).json()
+    assert verify["functions"] == []
+    assert verify["errors"] == run["errors"]
+    assert "только в аннотациях" in run["errors"][0]["message"]
+
+
+def test_bounded_run_and_counterexample_explain_the_range(client: TestClient) -> None:
+    source = "function f(n: int) returns () requires n == 100 ensures forall k: int :: k <= n {}"
+    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    entry = verify["functions"][0]["conditions"][0]
+    assert entry["status"] == "failed"
+    run = client.post(
+        "/api/run",
+        json={"source": source, "function": "f", "inputs": entry["explanation"]["inputs"]},
+    ).json()
+    assert run["violation"] is None
+    assert "R = 100" in run["quantifier_notice"]
+    assert run["quantifier_notice"] in entry["explanation"]["message"]
+
+
+def test_replay_limit_preserves_verdict(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VERIFICATOR_QUANTIFIER_MAX_ITERATIONS", "10")
+    source = "function f(n: int) returns () requires n == 1000 ensures forall k: int :: k <= n {}"
+    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    entry = verify["functions"][0]["conditions"][0]
+    assert entry["status"] == "failed"
+    assert entry["counterexample"] == {"n": "1000"}
+    assert "лимит перебора кванторов (10)" in entry["explanation"]["message"]
+    assert "R = 1000" in entry["explanation"]["message"]
+
+
+def test_false_assumption_does_not_return_partial_outputs(client: TestClient) -> None:
+    source = "function f() returns (r: int) ensures r == 1 { r := 0; assume false; r := 1; }"
+    run = client.post("/api/run", json={"source": source, "function": "f", "inputs": {}}).json()
+    assert run["errors"] == []
+    assert run["violation"] is None
+    assert run["outputs"] == {}
+    assert run["steps"] == 2
+    assert "assume" in run["stop_reason"]
+    assert run["quantifier_notice"] is None
+
+
+def test_large_integer_survives_solver_report_and_replay(client: TestClient) -> None:
+    digits = "1" + "0" * 4500
+    source = f"function f(x: int) returns (r: int) ensures r != {digits} {{ r := x; }}"
+    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    entry = verify["functions"][0]["conditions"][0]
+    assert digits in entry["formula"]
+    assert entry["counterexample"]["x"] == digits
+    assert entry["explanation"]["outputs"] == {"r": digits}
+    run = client.post(
+        "/api/run", json={"source": source, "function": "f", "inputs": {"x": digits}}
+    ).json()
+    assert run["violation"]["kind"] == "ensures"
+    assert run["outputs"] == {"r": digits}
+
+
+def test_polynomial_preview_preserves_replay_inputs(client: TestClient) -> None:
+    source = "function f(p: poly) returns () requires len(p) == 17 ensures p[16] != 7 {}"
+    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    entry = verify["functions"][0]["conditions"][0]
+    assert entry["counterexample_previews"]["p"].endswith("…] (длина 17)")
+    inputs = entry["explanation"]["inputs"]
+    assert inputs["p"] == entry["counterexample"]["p"]
+    assert inputs["p"].endswith(", 7]")
+    run = client.post("/api/run", json={"source": source, "function": "f", "inputs": inputs}).json()
+    assert run["violation"]["kind"] == "ensures"
+
+
 def test_unavailable_module_returns_diagnostic(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
