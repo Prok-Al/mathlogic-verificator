@@ -4,18 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-from typer.main import get_command
-
-from cli.main import app
-
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples"
-
-pytestmark = pytest.mark.skipif(
-    "examples" not in get_command(app).commands,
-    reason="The CLI does not yet register the examples command",
-)
 
 
 def _run_examples(directory: Path) -> subprocess.CompletedProcess[str]:
