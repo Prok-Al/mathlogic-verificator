@@ -307,3 +307,22 @@ def test_requires_does_not_hide_unknown_names_or_allow_quantifier_shadowing() ->
         "Имя 'r' уже занято переменной функции",
         "Переменная 'missing' не объявлена",
     ]
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        Var("missing"),
+        TRUE,
+        BinaryOp(Op.DIV, one, one),
+        BinaryOp(Op.AND, Var("undefined_name"), IntLit(3)),
+    ],
+)
+def test_variant_must_resolve_names_and_have_integer_type(variant: Expr) -> None:
+    with pytest.raises(TypeCheckError):
+        TypeChecker().check(program(While(TRUE, (), variant, Skip())))
+
+
+@pytest.mark.parametrize("variant", [x, IntLit(-1), gcd, BinaryOp(Op.SUB, x, one)])
+def test_integer_variant_is_an_annotation_not_a_termination_proof(variant: Expr) -> None:
+    TypeChecker().check(program(While(TRUE, (), variant, Skip())))

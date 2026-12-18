@@ -139,10 +139,12 @@ class _Checker:
                 self.expect(condition, Type.BOOL, annotation=False)
                 self.command(then_branch)
                 self.command(else_branch)
-            case While(condition, invariants, _, body):
+            case While(condition, invariants, variant, body):
                 self.expect(condition, Type.BOOL, annotation=False)
                 for invariant in invariants:
                     self.expect(invariant, Type.BOOL, annotation=True)
+                if variant is not None:
+                    self.expect(variant, Type.INT, annotation=True)
                 self.command(body)
             case Assert(condition) | Assume(condition):
                 self.expect(condition, Type.BOOL, annotation=True)
