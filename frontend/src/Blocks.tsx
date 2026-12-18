@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { GripVertical, Plus, X } from 'lucide-react'
 import type { Condition } from './api'
-import { StatusGlyph } from './icons'
+import { StatusGlyph, Turnstile } from './icons'
 import {
   display,
   keyword,
@@ -15,7 +15,7 @@ import {
   type TypeName,
 } from './syntax'
 import { ROOT, functionOf, remove, update, variables, type Field, type Place } from './tree'
-import { conditionName, statusWord, values } from './wording'
+import { conditionTitle, statusWord, values } from './wording'
 
 export interface Mark {
   solver: string
@@ -38,6 +38,7 @@ interface Props {
   flash: string | null
   hot: string | null
   showEmpty: boolean
+  checking: boolean
   onChange: (program: Program) => void
   onSelect: (id: string | null) => void
   onTarget: (place: Place) => void
@@ -149,7 +150,7 @@ function Slot({
 }
 
 export function Blocks(props: Props) {
-  const { program, lang, marks, selected, target, flash, hot, showEmpty } = props
+  const { program, lang, marks, selected, target, flash, hot, showEmpty, checking } = props
   const [focus, setFocus] = useState<Focus | null>(null)
   const word = (name: string) => keyword(name, lang)
   const edit = (id: string, change: (block: Block) => Block) =>
@@ -255,8 +256,15 @@ export function Blocks(props: Props) {
     )
   }
 
-  function seam(list: Mark[] | undefined, func: Func) {
-    if (!list?.length) return null
+  function seam(list: Mark[] | undefined, kind: Condition['kind'], func: Func) {
+    if (!list?.length)
+      return (
+        <div className="seam idle" title="Условие корректности: статус появится после проверки">
+          <Turnstile />
+          <span className="sn">{conditionTitle(kind, func)}</span>
+          {checking && <span className="sk" />}
+        </div>
+      )
     const worst =
       list.find((mark) => mark.condition.status === 'failed') ??
       list.find((mark) => mark.condition.status === 'unknown') ??
@@ -279,7 +287,7 @@ export function Blocks(props: Props) {
         onMouseLeave={() => props.onHot(null)}
       >
         <StatusGlyph status={worst.condition.status} />
-        <span className="sn">{conditionName(condition, func)[0]}</span>
+        <span className="sn">{conditionTitle(kind, func)}</span>
         <span className="ss">{tail}</span>
       </div>
     )
@@ -337,8 +345,8 @@ export function Blocks(props: Props) {
     const after: Record<string, ReactNode> = {}
     for (const item of items) {
       if (item.kind !== 'while') continue
-      if (item.id === entryBefore) before[item.id] = seam(marks?.entry[func.id], func)
-      after[item.id] = seam(marks?.exit[item.id], func)
+      if (item.id === entryBefore) before[item.id] = seam(marks?.entry[func.id], 'entry', func)
+      after[item.id] = seam(marks?.exit[item.id], 'loop_exit', func)
     }
     const hint = 'Перетащите сюда команду или нажмите здесь, а затем на блок палитры'
     return list(items, owner, name, func, hint, { before, after })
@@ -556,7 +564,7 @@ export function Blocks(props: Props) {
               </div>
               <div className="cbody">
                 {func && body(block.body, block.id, 'body', func)}
-                {func && seam(marks?.step[block.id], func)}
+                {func && seam(marks?.step[block.id], 'loop_preserve', func)}
               </div>
             </div>
           </>,
@@ -592,7 +600,7 @@ export function Blocks(props: Props) {
               <div className="slbl">Тело</div>
               <div className="fbody">
                 {body(block.body, block.id, 'body', block, loop?.id)}
-                {!loop && seam(marks?.entry[block.id], block)}
+                {!loop && seam(marks?.entry[block.id], 'entry', block)}
               </div>
             </div>
             <div className="fsec post">

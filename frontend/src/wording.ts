@@ -1,6 +1,6 @@
 import type { Condition, FunctionReport, Values } from './api'
 import type { Func } from './syntax'
-import { hasLoop } from './tree'
+import { hasLoop } from './tree.ts'
 
 export type Tone = 't-ok' | 't-bad' | 't-unk'
 
@@ -50,14 +50,22 @@ export function loopLine(condition: Condition) {
   return match ? Number(match[1]) : undefined
 }
 
+export function conditionTitle(kind: Condition['kind'], func: Func | null) {
+  if (kind === 'entry') return func && hasLoop(func) ? 'Вход в цикл' : 'Вся функция'
+  return kind === 'loop_preserve' ? 'Шаг цикла' : 'Выход из цикла'
+}
+
 export function conditionName(condition: Condition, func: Func | null): [string, string] {
+  const title = conditionTitle(condition.kind, func)
   const line = loopLine(condition)
-  const where = line ? ' · строка ' + line : ''
+  const where = line ? ', строка\u00a0' + line : ''
   if (condition.kind === 'entry')
-    return func && hasLoop(func)
-      ? ['Вход в цикл', 'от «дано» до инварианта цикла']
-      : ['Вся функция', 'от «дано» до «должно получиться»']
-  if (condition.kind === 'loop_preserve')
-    return ['Шаг цикла', 'тело цикла сохраняет инвариант' + where]
-  return ['Выход из цикла', 'инвариант и выход дают «должно получиться»' + where]
+    return [
+      title,
+      title === 'Вход в цикл'
+        ? 'от «дано» до инварианта цикла'
+        : 'от «дано» до «должно получиться»',
+    ]
+  if (condition.kind === 'loop_preserve') return [title, 'тело цикла сохраняет инвариант' + where]
+  return [title, 'инвариант и выход дают «должно получиться»' + where]
 }

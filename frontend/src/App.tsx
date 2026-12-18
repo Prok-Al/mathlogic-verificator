@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { BookOpen, ChevronDown, CornerDownLeft, Plus } from 'lucide-react'
 import {
   api,
@@ -15,11 +15,10 @@ import { useBlockDrag } from './drag'
 import { Examples } from './Examples'
 import { Turnstile } from './icons'
 import { signatures } from './language'
-import { range, type CodeEditor } from './monaco'
 import { Palette, blockLabel } from './Palette'
 import { RunBar, type RunState } from './RunBar'
+import { CodeSkeleton, HeadSkeleton, ProgramSkeleton, RunSkeleton } from './Skeleton'
 import { ParseFailure, keyword, parse, print, type Kind, type Lang, type Program } from './syntax'
-import { TextEditor } from './TextEditor'
 import {
   blockAt,
   emptySlots,
@@ -55,6 +54,8 @@ interface Checked {
 const empty: Doc = { program: { items: [], lang: 'ru' }, text: null, failure: null }
 const idle: RunState = { name: '', inputs: {}, result: null, note: '' }
 const phone = () => window.matchMedia('(max-width: 900px)').matches
+const loadEditor = () => import('./TextEditor').then((module) => ({ default: module.TextEditor }))
+const TextEditor = lazy(loadEditor)
 
 function marksOf(
   program: Program,
@@ -89,6 +90,7 @@ function marksOf(
 
 export function App() {
   const [examples, setExamples] = useState<ExampleSummary[]>([])
+  const [ready, setReady] = useState(false)
   const [libraryError, setLibraryError] = useState('')
   const [exampleId, setExampleId] = useState<string | null>(null)
   const [doc, setDoc] = useState<Doc>(empty)
@@ -113,7 +115,7 @@ export function App() {
   const [toast, setToast] = useState('')
   const [revision, setRevision] = useState(0)
   const request = useRef<AbortController | null>(null)
-  const editor = useRef<CodeEditor | null>(null)
+  const jump = useRef<((span: Span) => void) | null>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const palette = useRef<HTMLElement>(null)
   const toastTimer = useRef(0)
@@ -182,8 +184,8 @@ export function App() {
     setRevision((current) => current + 1)
   }
 
-  function check(text: string, program: Program | null, solvers: Mode = mode) {
-    const names: Solver[] = solvers === 'both' ? ['z3', 'dpll'] : [solvers]
+  function check(text: string, program: Program | null, follow = true) {
+    const names: Solver[] = mode === 'both' ? ['z3', 'dpll'] : [mode]
     setMissing(0)
     setError('')
     void perform(
@@ -198,7 +200,8 @@ export function App() {
           .flatMap((item) => item.conditions)
           .find((condition) => condition.status !== 'proved')
         setOpen(doubtful?.id ?? null)
-        if (phone()) document.querySelector('.verdict')?.scrollIntoView({ behavior: 'smooth' })
+        if (follow && phone())
+          document.querySelector('.verdict')?.scrollIntoView({ behavior: 'smooth' })
       },
       (message) => {
         setChecked(null)
@@ -230,19 +233,23 @@ export function App() {
       (signal) => api.example(id, signal),
       (item) => {
         reset()
+        setReady(true)
         setExampleId(id)
         try {
           const program = parse(item.source)
           setDoc({ program, text: item.source, failure: null })
           setLang(program.lang)
-          if (andVerify) check(item.source, program)
+          if (andVerify) check(item.source, program, false)
         } catch (err) {
           if (!(err instanceof ParseFailure)) throw err
           setDoc({ ...empty, text: item.source, failure: { message: err.message, line: err.line } })
           setView('text')
         }
       },
-      setLibraryError,
+      (message) => {
+        setLibraryError(message)
+        setReady(true)
+      },
     )
   }
 
@@ -350,9 +357,7 @@ export function App() {
   function reveal(span: Span | null | undefined) {
     if (!span) return
     if (view === 'text') {
-      const instance = editor.current
-      instance?.setSelection(range(span))
-      instance?.revealLineInCenterIfOutsideViewport(span.line)
+      jump.current?.(span)
       return
     }
     const block = functions(doc.program)
@@ -438,11 +443,16 @@ export function App() {
         setExamples(list)
         const first = list.find((item) => item.id === 'gcd') ?? list[0]
         if (first) openExample(first.id, true)
+        else setReady(true)
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setLibraryError(errorMessage(err))
+        if (controller.signal.aborted) return
+        setLibraryError(errorMessage(err))
+        setReady(true)
       })
+    const warm = window.setTimeout(() => void loadEditor(), 1500)
     return () => {
+      window.clearTimeout(warm)
       window.removeEventListener('keydown', listener)
       controller.abort()
       request.current?.abort()
@@ -506,7 +516,13 @@ export function App() {
         <button className="ex-btn" onClick={() => setDrawer(true)}>
           <BookOpen />
           <span>
-            {example && family ? `${family.title} · ${variantLabel(example)}` : 'Новая программа'}
+            {!ready ? (
+              <i className="sk" style={{ width: 96, height: 12 }} />
+            ) : example && family ? (
+              `${family.title} · ${variantLabel(example)}`
+            ) : (
+              'Новая программа'
+            )}
           </span>
           <ChevronDown />
         </button>
@@ -544,7 +560,10 @@ export function App() {
           )}
         </div>
         <button className={'go' + (busy === 'verify' ? ' busy' : '')} onClick={verify}>
-          <span>{busy === 'verify' ? 'Проверяю…' : 'Проверить'}</span>
+          <span className="swap">
+            <span aria-hidden={busy === 'verify'}>Проверить</span>
+            <span aria-hidden={busy !== 'verify'}>Проверяю…</span>
+          </span>
           <span className="keys">
             <kbd>Ctrl</kbd>
             <kbd>
@@ -579,7 +598,8 @@ export function App() {
         </aside>
         <main className="col prog">
           <div className="prog-head">
-            <h2>{family?.title ?? 'Новая программа'}</h2>
+            {!ready && <HeadSkeleton />}
+            {ready && <h2>{family?.title ?? 'Новая программа'}</h2>}
             {family && family.variants.length > 1 && (
               <div className="tabs" role="group" aria-label="Варианты">
                 {family.variants.map((item) => (
@@ -594,18 +614,24 @@ export function App() {
                 ))}
               </div>
             )}
-            <span className="exp">
-              {example
-                ? `${example.title} · ожидается: ${example.expected === 'proved' ? 'доказано' : 'ошибка'}`
-                : 'Собирается из блоков палитры'}
-            </span>
+            {ready && (
+              <span className="exp">
+                {example
+                  ? `${example.title} · ожидается: ${example.expected === 'proved' ? 'доказано' : 'ошибка'}`
+                  : libraryError && !examples.length
+                    ? 'Примеры не загрузились: ' + libraryError
+                    : 'Собирается из блоков палитры'}
+              </span>
+            )}
           </div>
           <div
             className={`canvas ${view}${stale ? ' stale-marks' : ''}`}
             ref={canvas}
             onClick={clickCanvas}
           >
-            {view === 'blocks' ? (
+            {!ready ? (
+              <ProgramSkeleton />
+            ) : view === 'blocks' ? (
               <Blocks
                 program={doc.program}
                 lang={lang}
@@ -615,6 +641,7 @@ export function App() {
                 flash={flash}
                 hot={hot}
                 showEmpty={missing > 0}
+                checking={busy === 'verify'}
                 onChange={editBlocks}
                 onSelect={setSelected}
                 onTarget={(next) => {
@@ -627,16 +654,18 @@ export function App() {
               />
             ) : (
               <>
-                <TextEditor
-                  key={revision}
-                  source={source}
-                  onChange={editText}
-                  onReady={(instance) => {
-                    editor.current = instance
-                  }}
-                  markers={markers}
-                  failures={failures}
-                />
+                <Suspense fallback={<CodeSkeleton source={source} />}>
+                  <TextEditor
+                    key={revision}
+                    source={source}
+                    onChange={editText}
+                    onReady={(reveal) => {
+                      jump.current = reveal
+                    }}
+                    markers={markers}
+                    failures={failures}
+                  />
+                </Suspense>
                 {doc.failure && (
                   <div className="parse-err">
                     <b>Строка {doc.failure.line}:</b> {doc.failure.message}. Пока текст не
@@ -646,17 +675,20 @@ export function App() {
               </>
             )}
           </div>
-          <RunBar
-            functions={callable}
-            state={run}
-            busy={busy === 'run'}
-            error={runError}
-            onChange={setRun}
-            onRun={() => {
-              const chosen = callable.find((item) => item.name === run.name) ?? callable[0]
-              if (chosen) execute(chosen.name, run.inputs, false)
-            }}
-          />
+          {!ready && <RunSkeleton />}
+          {ready && (
+            <RunBar
+              functions={callable}
+              state={run}
+              busy={busy === 'run'}
+              error={runError}
+              onChange={setRun}
+              onRun={() => {
+                const chosen = callable.find((item) => item.name === run.name) ?? callable[0]
+                if (chosen) execute(chosen.name, run.inputs, false)
+              }}
+            />
+          )}
         </main>
         <Verdict
           reports={reports}
@@ -665,7 +697,8 @@ export function App() {
           lines={checked?.lines ?? {}}
           lang={lang}
           stale={stale}
-          busy={busy === 'verify'}
+          busy={busy === 'verify' || !ready}
+          booting={!ready}
           error={error}
           expected={example?.expected ?? null}
           missing={missing}

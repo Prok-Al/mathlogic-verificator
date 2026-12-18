@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react'
 import type { ExampleSummary } from './api'
 import { arrange, variantLabel } from './catalogue'
 import { StatusGlyph } from './icons'
+import { ExamplesSkeleton } from './Skeleton'
 
 interface Props {
   examples: ExampleSummary[]
@@ -41,6 +42,7 @@ export function Examples({ examples, current, error, open, onClose, onLoad, onEm
             </button>
           </div>
         </div>
+        {!examples.length && !error && <ExamplesSkeleton />}
         {arrange(examples).map((group) => (
           <div className="grp" key={group.title}>
             <h3>{group.title}</h3>

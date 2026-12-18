@@ -1,4 +1,4 @@
-import { Check, Play, X } from 'lucide-react'
+import { Check, LoaderCircle, Play, X } from 'lucide-react'
 import type { RunReport, Values } from './api'
 import type { Signature } from './language'
 import { minus, plural, values } from './wording'
@@ -142,10 +142,15 @@ export function RunBar({ functions, state, busy, error, onChange, onRun }: Props
         ))}
         <span>)</span>
       </div>
-      <button className="runbtn" type="submit" disabled={busy}>
-        <Play />
-        {busy ? 'Выполняется…' : 'Запустить'}
+      <button className="runbtn" type="submit" disabled={busy} aria-busy={busy}>
+        {busy ? <LoaderCircle className="spin" /> : <Play />}
+        Запустить
       </button>
+      {busy && (
+        <div className="runres" role="status" aria-label="Выполняется">
+          <span className="sk" />
+        </div>
+      )}
       {error && <div className="runres bad">{error}</div>}
       {!error && state.result && <Result result={state.result} note={state.note} />}
     </form>

@@ -2,12 +2,13 @@ import Editor from '@monaco-editor/react'
 import { useEffect, useState } from 'react'
 import type { Diagnostic, Span } from './api'
 import { symbols } from './language'
-import { markIssues, type CodeEditor } from './monaco'
+import { markIssues, range, type CodeEditor } from './monaco'
+import { CodeLines } from './Skeleton'
 
 interface Props {
   source: string
   onChange: (source: string) => void
-  onReady: (editor: CodeEditor) => void
+  onReady: (reveal: (span: Span) => void) => void
   markers: Diagnostic[]
   failures: Span[]
 }
@@ -21,7 +22,10 @@ export function TextEditor({ source, onChange, onReady, markers, failures }: Pro
   function mount(instance: CodeEditor) {
     instance.getModel()?.updateOptions({ tabSize: 2, insertSpaces: true })
     setEditor(instance)
-    onReady(instance)
+    onReady((span) => {
+      instance.setSelection(range(span))
+      instance.revealLineInCenterIfOutsideViewport(span.line)
+    })
     const compact = window.matchMedia('(max-width: 900px)')
     const resize = () =>
       instance.updateOptions({
@@ -55,7 +59,7 @@ export function TextEditor({ source, onChange, onReady, markers, failures }: Pro
         <Editor
           language="vrf"
           theme="verifier"
-          loading="Загрузка редактора…"
+          loading={<CodeLines source={source} />}
           defaultValue={source}
           onMount={mount}
           onChange={(value) => onChange(value ?? '')}
