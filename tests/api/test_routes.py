@@ -133,3 +133,23 @@ def test_unavailable_module_returns_diagnostic(
 
     assert response.status_code == 501
     assert "недоступна" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "function f(x: int) returns (r: int) requires r == x*x ensures r == x*x { skip; }",
+        "function f(x: int) returns (r: int) "
+        "requires t == 5 ensures r == 5 { var t: int; r := t; }",
+    ],
+)
+def test_requires_non_parameters_are_rejected_by_both_endpoints(
+    client: TestClient, source: str
+) -> None:
+    verification = client.post("/api/verify", json={"source": source}).json()
+    execution = client.post(
+        "/api/run", json={"source": source, "function": "f", "inputs": {"x": "0"}}
+    ).json()
+    assert verification["functions"] == []
+    assert verification["errors"] == execution["errors"]
+    assert "только параметры функции" in verification["errors"][0]["message"]

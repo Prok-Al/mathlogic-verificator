@@ -245,3 +245,65 @@ def test_deep_sum() -> None:
         expr = BinaryOp(Op.ADD, expr, one)
     assert infer_type(expr, {}) is Type.INT
     TypeChecker().check(program(Assign("r", expr)))
+
+
+@pytest.mark.parametrize("name", ["r", "local"])
+@pytest.mark.parametrize("quantified", [False, True])
+def test_requires_rejects_results_and_locals(name: str, quantified: bool) -> None:
+    reference = Var(name, span=Span(2, 12, 2, 17))
+    condition: Expr = BinaryOp(Op.EQ, reference, x)
+    if quantified:
+        condition = Quantified(Quantifier.FORALL, "k", Type.INT, condition)
+    function = Function(
+        "f",
+        (VarDecl("x", Type.INT),),
+        (VarDecl("r", Type.INT),),
+        (VarDecl("local", Type.INT),),
+        (condition,),
+        (),
+        Skip(),
+    )
+    with pytest.raises(TypeCheckError) as error:
+        TypeChecker().check(Program((function,)))
+    (diagnostic,) = error.value.diagnostics
+    assert diagnostic.span == reference.span
+    assert diagnostic.message == "В предусловии можно использовать только параметры функции"
+
+
+def test_requires_allows_parameters_and_nested_bound_variables() -> None:
+    shared = BinaryOp(Op.EQ, Var("k"), x)
+    condition = Quantified(
+        Quantifier.FORALL,
+        "k",
+        Type.INT,
+        BinaryOp(
+            Op.AND,
+            shared,
+            Quantified(Quantifier.EXISTS, "k", Type.INT, shared),
+        ),
+    )
+    result = BinaryOp(Op.EQ, Var("r"), x)
+    function = Function(
+        "f",
+        (VarDecl("x", Type.INT),),
+        (VarDecl("r", Type.INT),),
+        (),
+        (condition,),
+        (result,),
+        Assign("r", x),
+    )
+    TypeChecker().check(Program((function,)))
+
+
+def test_requires_does_not_hide_unknown_names_or_allow_quantifier_shadowing() -> None:
+    condition = Quantified(
+        Quantifier.FORALL, "r", Type.INT, BinaryOp(Op.EQ, Var("r"), Var("missing"))
+    )
+    function = Function("f", (), (VarDecl("r", Type.INT),), (), (condition,), (), Skip())
+    with pytest.raises(TypeCheckError) as error:
+        TypeChecker().check(Program((function,)))
+    messages = [item.message for item in error.value.diagnostics]
+    assert messages == [
+        "Имя 'r' уже занято переменной функции",
+        "Переменная 'missing' не объявлена",
+    ]
