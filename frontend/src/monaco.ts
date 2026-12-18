@@ -1,6 +1,5 @@
 import { loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import 'monaco-editor/esm/vs/editor/contrib/snippet/browser/snippetController2.js'
 import 'monaco-editor/esm/vs/editor/contrib/find/browser/findController.js'
 import 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard.js'
 import 'monaco-editor/esm/vs/editor/contrib/comment/browser/comment.js'
@@ -85,34 +84,35 @@ monaco.languages.setMonarchTokensProvider('vrf', {
 })
 monaco.editor.defineTheme('verifier', {
   base: 'vs',
-  inherit: true,
+  inherit: false,
   rules: [
-    { token: 'keyword', foreground: '743BD0', fontStyle: 'bold' },
-    { token: 'number', foreground: 'BF570F' },
-    { token: 'function', foreground: '2357BE' },
-    { token: 'type', foreground: '00827C' },
-    { token: 'operator', foreground: '586385' },
-    { token: 'comment', foreground: '697186', fontStyle: 'italic' },
+    { token: '', foreground: '171717' },
+    { token: 'keyword', foreground: '171717', fontStyle: 'bold' },
+    { token: 'operator', foreground: '525252' },
+    { token: 'comment', foreground: '6B6B6B' },
   ],
   colors: {
-    'editor.foreground': '#29304B',
-    'editorLineNumber.foreground': '#939BB0',
-    'editorLineNumber.activeForeground': '#6046D8',
-    'editor.selectionBackground': '#DDD6FF',
-    'editorError.foreground': '#DF4356',
+    'editor.background': '#FFFFFF',
+    'editor.foreground': '#171717',
+    'editorLineNumber.foreground': '#6B6B6B',
+    'editorLineNumber.activeForeground': '#171717',
+    'editorCursor.foreground': '#171717',
+    'editor.selectionBackground': '#DCE2F5',
+    'editorError.foreground': '#C42B2B',
     'editorOverviewRuler.border': '#FFFFFF',
+    'editorBracketHighlight.foreground1': '#171717',
+    'editorBracketHighlight.foreground2': '#171717',
+    'editorBracketHighlight.foreground3': '#171717',
+    'editorBracketHighlight.foreground4': '#171717',
+    'editorBracketHighlight.foreground5': '#171717',
+    'editorBracketHighlight.foreground6': '#171717',
+    'editorBracketHighlight.unexpectedBracket.foreground': '#C42B2B',
+    'editorBracketMatch.background': '#F1F1F3',
+    'editorBracketMatch.border': '#00000000',
   },
 })
 
 export type CodeEditor = monaco.editor.IStandaloneCodeEditor
-
-export function insertSnippet(editor: CodeEditor, template: string) {
-  const snippets = editor.getContribution<{ insert(text: string): void; dispose(): void }>(
-    'snippetController2',
-  )
-  editor.focus()
-  snippets?.insert(template)
-}
 
 export function range(span: Span) {
   return new monaco.Range(span.line, span.column, span.end_line, span.end_column)

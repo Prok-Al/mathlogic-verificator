@@ -1,72 +1,160 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CheckCheck, Clock3, ListChecks, Play, SquareTerminal } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { BookOpen, ChevronDown, CornerDownLeft, Plus } from 'lucide-react'
 import {
   api,
   errorMessage,
+  type Diagnostic,
   type ExampleSummary,
   type Solver,
   type Span,
-  type VerificationReport,
+  type Values,
 } from './api'
-import { demos, sampleReport } from './examples'
+import { Blocks, type Marks } from './Blocks'
+import { familyOf, variantLabel } from './catalogue'
+import { useBlockDrag } from './drag'
+import { Examples } from './Examples'
+import { Turnstile } from './icons'
 import { signatures } from './language'
-import { Menu } from './Menu'
 import { range, type CodeEditor } from './monaco'
-import { ProgramEditor } from './ProgramEditor'
-import { FunctionResult, Issue } from './Results'
-import { RunPanel, type RunState } from './RunPanel'
+import { Palette, blockLabel } from './Palette'
+import { RunBar, type RunState } from './RunBar'
+import { ParseFailure, keyword, parse, print, type Kind, type Lang, type Program } from './syntax'
+import { TextEditor } from './TextEditor'
+import {
+  blockAt,
+  emptySlots,
+  functionOf,
+  functions,
+  insert,
+  landing,
+  legal,
+  linesIn,
+  make,
+  move,
+  remove,
+  type Place,
+} from './tree'
+import { Verdict, type Mode, type Reports } from './Verdict'
+import { loopLine, tone, verdictLabel } from './wording'
 
-interface DocumentState {
-  file: string
-  source: string
+type View = 'blocks' | 'text'
+type Task = 'example' | 'verify' | 'run'
+
+interface Doc {
+  program: Program
+  text: string | null
+  failure: { message: string; line: number } | null
 }
 
-type Task = 'example' | 'run' | 'verify'
+interface Checked {
+  reports: Reports
+  source: string
+  lines: Record<string, number>
+}
+
+const empty: Doc = { program: { items: [], lang: 'ru' }, text: null, failure: null }
+const idle: RunState = { name: '', inputs: {}, result: null, note: '' }
+const phone = () => window.matchMedia('(max-width: 900px)').matches
+
+function marksOf(
+  program: Program,
+  reports: Reports,
+  mode: Mode,
+  lines: Record<string, number>,
+): Marks {
+  const marks: Marks = { entry: {}, step: {}, exit: {}, failed: {} }
+  const solvers: Solver[] = mode === 'both' ? ['z3', 'dpll'] : [mode]
+  for (const func of functions(program))
+    for (const solver of solvers) {
+      const report = reports[solver]?.functions.find((item) => item.name === func.name)
+      for (const condition of report?.conditions ?? []) {
+        const mark = { solver: solver.toUpperCase(), condition }
+        if (condition.kind === 'entry') (marks.entry[func.id] ??= []).push(mark)
+        else {
+          const loop = blockAt(func, lines, loopLine(condition))
+          if (loop)
+            ((condition.kind === 'loop_preserve' ? marks.step : marks.exit)[loop.id] ??= []).push(
+              mark,
+            )
+        }
+        const culprit =
+          condition.status === 'failed'
+            ? blockAt(func, lines, condition.explanation?.span?.line)
+            : null
+        if (culprit) marks.failed[culprit.id] ??= condition
+      }
+    }
+  return marks
+}
 
 export function App() {
-  const [catalog, setCatalog] = useState<ExampleSummary[]>([])
+  const [examples, setExamples] = useState<ExampleSummary[]>([])
   const [libraryError, setLibraryError] = useState('')
-  const [program, setProgram] = useState<DocumentState>(demos[1])
-  const [source, setSource] = useState(program.source)
-  const [version, setVersion] = useState(0)
-  const [solver, setSolver] = useState<Solver>('z3')
-  const [report, setReport] = useState<VerificationReport | null>(() => sampleReport(1))
-  const [sample, setSample] = useState(true)
-  const [form, setForm] = useState<RunState | null>(null)
-  const [full, setFull] = useState(false)
+  const [exampleId, setExampleId] = useState<string | null>(null)
+  const [doc, setDoc] = useState<Doc>(empty)
+  const [lang, setLang] = useState<Lang>('ru')
+  const [view, setView] = useState<View>('blocks')
+  const [mode, setMode] = useState<Mode>('z3')
+  const [checked, setChecked] = useState<Checked | null>(null)
+  const [stale, setStale] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [missing, setMissing] = useState(0)
   const [busy, setBusy] = useState<Task | null>(null)
   const [error, setError] = useState('')
+  const [runError, setRunError] = useState('')
+  const [run, setRun] = useState<RunState>(idle)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [target, setTarget] = useState<Place | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const [hot, setHot] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [drawer, setDrawer] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const [toast, setToast] = useState('')
+  const [revision, setRevision] = useState(0)
   const request = useRef<AbortController | null>(null)
   const editor = useRef<CodeEditor | null>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const functions = useMemo(() => signatures(source), [source])
+  const canvas = useRef<HTMLDivElement>(null)
+  const palette = useRef<HTMLElement>(null)
+  const toastTimer = useRef(0)
+  const keys = useRef<(event: KeyboardEvent) => void>(() => {})
 
-  useEffect(() => {
-    const controller = new AbortController()
-    api
-      .examples(controller.signal)
-      .then(setCatalog)
-      .catch((err) => {
-        if (!controller.signal.aborted) setLibraryError(errorMessage(err))
-      })
-    return () => {
-      controller.abort()
-      request.current?.abort()
-    }
-  }, [])
+  const printed = useMemo(() => print(doc.program, lang), [doc.program, lang])
+  const source = doc.text ?? printed.text
+  const lines = useMemo(
+    () => (doc.text === null ? printed.lines : linesIn(doc.program, doc.text)),
+    [doc, printed],
+  )
+  const callable = useMemo(() => signatures(source), [source])
+  const complete =
+    checked &&
+    (mode === 'both' ? checked.reports.z3 && checked.reports.dpll : checked.reports[mode])
+  const reports = complete ? checked.reports : null
+  const primary = reports?.[mode === 'dpll' ? 'dpll' : 'z3']
+  const fresh = reports && !stale
+  const marks = useMemo(
+    () =>
+      reports && checked && !doc.failure
+        ? marksOf(doc.program, reports, mode, checked.lines)
+        : null,
+    [reports, checked, doc, mode],
+  )
+  const example = examples.find((item) => item.id === exampleId)
+  const family = exampleId ? familyOf(examples, exampleId) : null
 
-  function cancel() {
-    request.current?.abort()
-    setBusy(null)
-    setError('')
+  function notify(text: string) {
+    setToast(text)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2600)
   }
 
   async function perform<T>(
     task: Task,
     fetchData: (signal: AbortSignal) => Promise<T>,
     apply: (result: T) => void,
+    fail: (message: string) => void,
   ) {
-    cancel()
+    request.current?.abort()
     const controller = new AbortController()
     request.current = controller
     setBusy(task)
@@ -74,256 +162,553 @@ export function App() {
       const data = await fetchData(controller.signal)
       if (!controller.signal.aborted) apply(data)
     } catch (err) {
-      if (!controller.signal.aborted) setError(errorMessage(err))
+      if (!controller.signal.aborted) fail(errorMessage(err))
     } finally {
       if (!controller.signal.aborted) setBusy(null)
     }
   }
 
-  function showPanel() {
-    setFull(false)
-    requestAnimationFrame(() => {
-      if (panel.current) {
-        panel.current.scrollTop = 0
-        if (window.matchMedia('(max-width:800px)').matches)
-          panel.current.closest('section')?.scrollIntoView()
-      }
-    })
+  function reset() {
+    setChecked(null)
+    setStale(false)
+    setDirty(false)
+    setMissing(0)
+    setError('')
+    setRunError('')
+    setRun(idle)
+    setSelected(null)
+    setTarget(null)
+    setOpen(null)
+    setRevision((current) => current + 1)
   }
 
-  function loadProgram(next: DocumentState, index?: number) {
-    setProgram(next)
-    setSource(next.source)
-    setVersion((v) => v + 1)
-    setForm(null)
-    setSample(index !== undefined)
-    setReport(index === undefined ? null : sampleReport(index))
-    if (index !== undefined) setSolver('z3')
-    setFull(false)
-  }
-
-  function chooseExample(example: ExampleSummary | number) {
-    if (source !== program.source && !window.confirm('Заменить изменённый код выбранным примером?'))
-      return
-    cancel()
-    if (typeof example !== 'number') {
-      void perform(
-        'example',
-        (signal) => api.example(example.id, signal),
-        (item) => {
-          loadProgram(item)
-        },
-      )
-    } else loadProgram(demos[example], example)
-  }
-
-  function clearReport() {
-    cancel()
-    setSample(false)
-    setReport(null)
-    setForm(null)
-  }
-
-  function verify() {
-    cancel()
-    setForm(null)
-    if (!sample) setReport(null)
-    showPanel()
+  function check(text: string, program: Program | null, solvers: Mode = mode) {
+    const names: Solver[] = solvers === 'both' ? ['z3', 'dpll'] : [solvers]
+    setMissing(0)
+    setError('')
     void perform(
       'verify',
-      (signal) => api.verify(source, solver, signal),
-      (result) => {
-        setSample(false)
-        setReport(result)
+      (signal) => Promise.all(names.map((name) => api.verify(text, name, signal))),
+      (results) => {
+        const next: Reports = {}
+        names.forEach((name, index) => (next[name] = results[index]))
+        setChecked({ reports: next, source: text, lines: program ? linesIn(program, text) : {} })
+        setStale(false)
+        const doubtful = results[0].functions
+          .flatMap((item) => item.conditions)
+          .find((condition) => condition.status !== 'proved')
+        setOpen(doubtful?.id ?? null)
+        if (phone()) document.querySelector('.verdict')?.scrollIntoView({ behavior: 'smooth' })
+      },
+      (message) => {
+        setChecked(null)
+        setError(message)
       },
     )
   }
 
-  function run(next: RunState) {
-    setForm(next)
-    showPanel()
+  function verify() {
+    if (busy === 'verify') return
+    if (view === 'blocks') {
+      if (!functions(doc.program).length)
+        return notify(`Сначала поставьте блок «${keyword('function', lang)}»`)
+      const count = emptySlots(doc.program)
+      if (count) {
+        setChecked(null)
+        setMissing(count)
+        return
+      }
+    }
+    check(source, doc.failure ? null : doc.program)
+  }
+
+  function openExample(id: string, andVerify = false) {
+    if (dirty && !window.confirm('Заменить изменённую программу выбранным примером?')) return
+    setDrawer(false)
     void perform(
-      'run',
-      (signal) => api.run(source, next.name, next.inputs, signal),
-      (result) => setForm({ ...next, result }),
+      'example',
+      (signal) => api.example(id, signal),
+      (item) => {
+        reset()
+        setExampleId(id)
+        try {
+          const program = parse(item.source)
+          setDoc({ program, text: item.source, failure: null })
+          setLang(program.lang)
+          if (andVerify) check(item.source, program)
+        } catch (err) {
+          if (!(err instanceof ParseFailure)) throw err
+          setDoc({ ...empty, text: item.source, failure: { message: err.message, line: err.line } })
+          setView('text')
+        }
+      },
+      setLibraryError,
     )
   }
 
-  function jump(span: Span) {
-    const instance = editor.current
-    if (!instance) return
-    instance.getDomNode()?.scrollIntoView({ block: 'nearest' })
-    instance.setSelection(range(span))
-    instance.revealLineInCenterIfOutsideViewport(span.line)
-    instance.focus()
+  function openEmpty() {
+    if (dirty && !window.confirm('Заменить изменённую программу пустой?')) return
+    request.current?.abort()
+    setBusy(null)
+    setDrawer(false)
+    reset()
+    setExampleId(null)
+    setDoc(empty)
+    setLang('ru')
+    setView('blocks')
   }
 
-  const conditions = report?.functions.flatMap((f) => f.conditions) ?? []
-  const failed = conditions.filter((c) => c.status === 'failed')
-  const violations = failed.flatMap((c) => (c.explanation ? [c.explanation] : []))
-  const runResult = form?.result
-  const markers = form
-    ? [...(runResult?.errors ?? []), ...(runResult?.violation ? [runResult.violation] : [])]
-    : [...(report?.errors ?? []), ...violations]
-  const failures = form
+  function touched() {
+    setDirty(true)
+    setMissing(0)
+    setRunError('')
+    setRun((current) => ({ ...current, result: null, note: '' }))
+    if (checked) setStale(true)
+  }
+
+  function editBlocks(program: Program) {
+    setDoc({ program, text: null, failure: null })
+    touched()
+  }
+
+  function editText(text: string) {
+    try {
+      const program = parse(text)
+      setDoc({ program, text, failure: null })
+      setLang(program.lang)
+    } catch (err) {
+      if (!(err instanceof ParseFailure)) throw err
+      const failure = { message: err.message, line: err.line }
+      setDoc((current) => ({ ...current, text, failure }))
+    }
+    touched()
+  }
+
+  function translate(next: Lang) {
+    if (next === lang) return
+    if (doc.failure) return notify('Сначала исправьте ошибку в тексте')
+    setLang(next)
+    setDoc((current) => ({ ...current, text: null }))
+    setRevision((current) => current + 1)
+    notify(next === 'ru' ? 'Программа переведена на русский' : 'Программа переведена на английский')
+  }
+
+  function place(kind: Kind, at: Place, index: number) {
+    const block = make(kind, functionOf(doc.program, at.owner) ?? functions(doc.program)[0] ?? null)
+    editBlocks(insert(doc.program, block, at, index))
+    setSelected(block.id)
+    setTarget(null)
+    return block.id
+  }
+
+  function pick(kind: Kind) {
+    if (view !== 'blocks') return
+    const at = landing(doc.program, kind, selected, target)
+    if (!at) {
+      const loop = `цикл «${keyword('while', lang)}»`
+      const reasons: Partial<Record<Kind, string>> = {
+        invariant: `Инвариант ставится только в ${loop}. Сначала добавьте цикл`,
+        variant: `Вариант ставится в ${loop}, один на цикл`,
+      }
+      return notify(reasons[kind] ?? `Сначала поставьте блок «${keyword('function', lang)}»`)
+    }
+    const id = place(kind, at, at.index)
+    if (phone()) notify('Добавлено: ' + blockLabel(kind, lang))
+    else
+      requestAnimationFrame(() => {
+        const block = canvas.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)
+        block?.scrollIntoView({ block: 'nearest' })
+        block?.querySelector<HTMLElement>('.slot')?.focus()
+      })
+  }
+
+  useBlockDrag({
+    canvas,
+    palette,
+    legal: (kind, at, moving) => legal(doc.program, kind, at, moving),
+    onPick: pick,
+    onInsert: place,
+    onMove: (id, at, index) => {
+      editBlocks(move(doc.program, id, at, index))
+      setSelected(id)
+    },
+    onRemove: (id) => {
+      editBlocks(remove(doc.program, id))
+      setSelected(null)
+      notify('Блок убран')
+    },
+    onRefuse: (kind) => {
+      if (kind === 'invariant' || kind === 'variant')
+        notify(`Инвариант ставится только в цикл «${keyword('while', lang)}»`)
+      else if (kind === 'requires' || kind === 'ensures')
+        notify(
+          `Это условие ставится в «${kind === 'requires' ? 'дано' : 'должно получиться'}» функции`,
+        )
+    },
+  })
+
+  function reveal(span: Span | null | undefined) {
+    if (!span) return
+    if (view === 'text') {
+      const instance = editor.current
+      instance?.setSelection(range(span))
+      instance?.revealLineInCenterIfOutsideViewport(span.line)
+      return
+    }
+    const block = functions(doc.program)
+      .map((func) => blockAt(func, lines, span.line))
+      .find(Boolean)
+    if (!block) return
+    setFlash(block.id)
+    canvas.current
+      ?.querySelector(`[data-id="${block.id}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    window.setTimeout(() => setFlash(null), 1000)
+  }
+
+  function execute(name: string, inputs: Values, replayed: boolean) {
+    const next = { name, inputs, result: null, note: '' }
+    setRun(next)
+    setRunError('')
+    void perform(
+      'run',
+      (signal) => api.run(source, name, inputs, signal),
+      (result) => {
+        const failed =
+          fresh &&
+          primary?.functions
+            .find((item) => item.name === name)
+            ?.conditions.find((c) => c.status === 'failed')
+        const note =
+          !replayed || !failed || failed.explanation
+            ? ''
+            : result.violation
+              ? 'Запуск подтвердил: программа действительно нарушает условие.'
+              : 'При этом запуске нарушений нет: состояние из контрпримера не встретилось. Скорее всего, слишком слаб инвариант, а не неверна программа.'
+        setRun({ ...next, result, note })
+        reveal(result.violation?.span)
+      },
+      setRunError,
+    )
+    if (phone())
+      document.querySelector('.runbar')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
+  function clickCanvas(event: MouseEvent) {
+    const hit = event.target as HTMLElement
+    if (view !== 'blocks' || hit.closest('.slot, select, button, .helper, .seam, .empty-hint'))
+      return
+    const block = hit.closest<HTMLElement>('.blk')
+    setSelected(block?.dataset.id ?? null)
+    if (block) setTarget(null)
+  }
+
+  keys.current = (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault()
+      verify()
+      return
+    }
+    if (event.key === 'Escape') {
+      setDrawer(false)
+      setSheet(false)
+    }
+    const field = (event.target as HTMLElement).closest?.(
+      '.slot, input, textarea, select, .monaco-editor',
+    )
+    if (
+      !field &&
+      selected &&
+      view === 'blocks' &&
+      (event.key === 'Delete' || event.key === 'Backspace')
+    ) {
+      event.preventDefault()
+      editBlocks(remove(doc.program, selected))
+      setSelected(null)
+    }
+  }
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keys.current(event)
+    window.addEventListener('keydown', listener)
+    const controller = new AbortController()
+    api
+      .examples(controller.signal)
+      .then((list) => {
+        setExamples(list)
+        const first = list.find((item) => item.id === 'gcd') ?? list[0]
+        if (first) openExample(first.id, true)
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setLibraryError(errorMessage(err))
+      })
+    return () => {
+      window.removeEventListener('keydown', listener)
+      controller.abort()
+      request.current?.abort()
+    }
+  }, [])
+
+  const failed = fresh
+    ? (primary?.functions ?? [])
+        .flatMap((item) => item.conditions)
+        .filter((c) => c.status === 'failed')
+    : []
+  const markers: Diagnostic[] = run.result
+    ? [...run.result.errors, ...(run.result.violation ? [run.result.violation] : [])]
+    : fresh
+      ? [
+          ...(primary?.errors ?? []),
+          ...failed.flatMap((c) => (c.explanation ? [c.explanation] : [])),
+        ]
+      : []
+  const failures = run.result
     ? markers.flatMap((issue) => (issue.span ? [issue.span] : []))
-    : failed.flatMap((c) => [c.span, c.explanation?.span].filter((s): s is Span => !!s))
-  const duration = report?.functions.reduce((total, f) => total + f.duration_ms, 0)
+    : failed.flatMap((c) => [c.span, c.explanation?.span].filter((span): span is Span => !!span))
+  const worst =
+    primary?.functions.find((item) => item.status === 'failed') ??
+    primary?.functions.find((item) => item.status === 'unknown') ??
+    primary?.functions[0]
+  const stripLabel = primary?.errors.length
+    ? 'Ошибка в программе'
+    : worst
+      ? verdictLabel(worst)
+      : 'Не проверено'
+  const stripTone = primary?.errors.length ? 't-unk' : worst ? tone(worst.status) : 't-idle'
+  const segment = <T extends string>(
+    label: string,
+    current: T,
+    options: [T, string][],
+    choose: (value: T) => void,
+    off?: T,
+  ) => (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map(([value, text]) => (
+        <button
+          key={value}
+          aria-pressed={current === value}
+          disabled={value === off}
+          onClick={() => choose(value)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
-    <div
-      onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-          e.preventDefault()
-          verify()
-        }
-        if (e.key === 'Escape' && full) setFull(false)
-      }}
-    >
-      <header>
+    <>
+      <header className="top">
         <div className="brand">
-          <div className="logo" aria-hidden="true">
-            ⊢
-          </div>
-          Верификатор
+          <Turnstile />
+          <span className="bt">Верификатор</span>
         </div>
-        <div className="rule" />
-        <Menu
-          plain
-          label={
-            <>
-              <BookOpen />
-              Примеры
-            </>
-          }
-        >
-          {libraryError && <p className="note">{libraryError}</p>}
-          {catalog.map((item) => (
-            <button key={item.id} title={item.description} onClick={() => chooseExample(item)}>
-              {item.title}
-            </button>
-          ))}
-          {!catalog.length &&
-            demos.map((demo, i) => (
-              <button key={demo.file} onClick={() => chooseExample(i)}>
-                {demo.title}
-              </button>
-            ))}
-        </Menu>
-        <div className="space" />
-        <span className="solver-label">Решатель</span>
-        <Menu label={solver.toUpperCase()}>
-          {(['z3', 'dpll'] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => {
-                if (s !== solver) {
-                  clearReport()
-                  setSolver(s)
-                }
-              }}
-            >
-              {s.toUpperCase()}
-            </button>
-          ))}
-        </Menu>
-        <div className="rule" />
-        <button
-          onClick={() => {
-            cancel()
-            setForm(form ?? { name: functions[0]?.name ?? '', inputs: {} })
-            showPanel()
-          }}
-        >
-          <Play />
-          Запустить
+        <button className="ex-btn" onClick={() => setDrawer(true)}>
+          <BookOpen />
+          <span>
+            {example && family ? `${family.title} · ${variantLabel(example)}` : 'Новая программа'}
+          </span>
+          <ChevronDown />
         </button>
-        <button className="primary" onClick={verify} disabled={busy === 'verify'}>
-          <CheckCheck />
-          {busy === 'verify' ? 'Проверка…' : 'Проверить'}
-          <kbd>Ctrl ↵</kbd>
+        <span className="spacer" />
+        <div className="tools">
+          {segment(
+            'Вид',
+            view,
+            [
+              ['blocks', 'Блоки'],
+              ['text', 'Текст'],
+            ],
+            setView,
+            doc.failure ? 'blocks' : undefined,
+          )}
+          {segment(
+            'Язык программы',
+            lang,
+            [
+              ['ru', 'РУС'],
+              ['en', 'ENG'],
+            ],
+            translate,
+          )}
+          <span className="seg-lbl">Решатель</span>
+          {segment(
+            'Решатель',
+            mode,
+            [
+              ['z3', 'Z3'],
+              ['dpll', 'DPLL'],
+              ['both', 'Оба'],
+            ],
+            setMode,
+          )}
+        </div>
+        <button className={'go' + (busy === 'verify' ? ' busy' : '')} onClick={verify}>
+          <span>{busy === 'verify' ? 'Проверяю…' : 'Проверить'}</span>
+          <span className="keys">
+            <kbd>Ctrl</kbd>
+            <kbd>
+              <CornerDownLeft />
+            </kbd>
+          </span>
         </button>
       </header>
-      <main className={full ? 'only' : ''}>
-        <ProgramEditor
-          key={version}
-          file={program.file}
-          source={program.source}
-          onReady={(instance) => {
-            editor.current = instance
-          }}
-          onChange={(value) => {
-            setSource(value)
-            clearReport()
-          }}
-          full={full}
-          toggle={() => setFull(!full)}
-          markers={markers}
-          failures={failures}
-        />
-        <section className="output" aria-label="Результаты">
-          <div className="bar">
-            {form ? <SquareTerminal /> : <ListChecks />}
-            <strong>
-              {form ? 'Запуск программы' : sample ? 'Пример отчёта' : 'Результаты проверки'}
-            </strong>
-            <div className="space" />
-            {!form && !!report?.functions.length && (
-              <span className="time">
-                <Clock3 />
-                {duration} мс
-              </span>
-            )}
-          </div>
-          <div id="results" ref={panel} aria-live="polite">
-            {error && (
-              <div className="reason" role="alert">
-                {error}
+      <div
+        className={`strip ${stripTone}${stale ? ' stale' : ''}`}
+        onClick={() => document.querySelector('.verdict')?.scrollIntoView({ behavior: 'smooth' })}
+      >
+        <span>
+          {stripLabel}
+          {stale && primary ? ' · устарел' : ''}
+        </span>
+        <small>{mode === 'both' ? 'Z3 и DPLL' : mode.toUpperCase()}</small>
+        <ChevronDown />
+      </div>
+      <div className="work">
+        <aside
+          className={'col palette' + (view === 'text' ? ' off' : '')}
+          ref={palette}
+          aria-label="Палитра блоков"
+        >
+          <Palette lang={lang} />
+          <p className="pal-note">
+            {view === 'text'
+              ? 'Палитра работает в виде «Блоки»'
+              : 'Перетащите блок в программу или нажмите на него, и он встанет после выделенного. Блок встаёт только туда, где его допускает язык.'}
+          </p>
+        </aside>
+        <main className="col prog">
+          <div className="prog-head">
+            <h2>{family?.title ?? 'Новая программа'}</h2>
+            {family && family.variants.length > 1 && (
+              <div className="tabs" role="group" aria-label="Варианты">
+                {family.variants.map((item) => (
+                  <button
+                    className="tab"
+                    key={item.id}
+                    aria-pressed={item.id === exampleId}
+                    onClick={() => item.id !== exampleId && openExample(item.id)}
+                  >
+                    {variantLabel(item)}
+                  </button>
+                ))}
               </div>
             )}
-            {busy === 'example' && <p>Загружаем пример…</p>}
-            {form ? (
-              <RunPanel
-                functions={functions}
-                form={form}
-                busy={busy === 'run'}
-                jump={jump}
-                change={(next) => {
-                  cancel()
-                  setForm(next)
+            <span className="exp">
+              {example
+                ? `${example.title} · ожидается: ${example.expected === 'proved' ? 'доказано' : 'ошибка'}`
+                : 'Собирается из блоков палитры'}
+            </span>
+          </div>
+          <div
+            className={`canvas ${view}${stale ? ' stale-marks' : ''}`}
+            ref={canvas}
+            onClick={clickCanvas}
+          >
+            {view === 'blocks' ? (
+              <Blocks
+                program={doc.program}
+                lang={lang}
+                marks={marks}
+                selected={selected}
+                target={target}
+                flash={flash}
+                hot={hot}
+                showEmpty={missing > 0}
+                onChange={editBlocks}
+                onSelect={setSelected}
+                onTarget={(next) => {
+                  setTarget(next)
+                  setSelected(null)
+                  notify('Следующий блок встанет сюда')
                 }}
-                run={run}
-                back={() => {
-                  cancel()
-                  setForm(null)
-                }}
+                onCondition={setOpen}
+                onHot={setHot}
               />
             ) : (
               <>
-                {!report && !error && (
-                  <p className="note">
-                    {busy === 'verify'
-                      ? 'Проверяем условия корректности…'
-                      : 'Нажмите «Проверить», чтобы получить результат.'}
-                  </p>
+                <TextEditor
+                  key={revision}
+                  source={source}
+                  onChange={editText}
+                  onReady={(instance) => {
+                    editor.current = instance
+                  }}
+                  markers={markers}
+                  failures={failures}
+                />
+                {doc.failure && (
+                  <div className="parse-err">
+                    <b>Строка {doc.failure.line}:</b> {doc.failure.message}. Пока текст не
+                    разбирается на блоки, вид «Блоки» недоступен. Проверка и запуск работают.
+                  </div>
                 )}
-                {report?.errors.map((issue, index) => (
-                  <Issue key={index} issue={issue} jump={jump} />
-                ))}
-                {report?.functions.map((result) => (
-                  <FunctionResult
-                    key={result.name}
-                    result={result}
-                    signature={functions.find((f) => f.name === result.name)}
-                    jump={jump}
-                    replay={(name, inputs) => run({ name, inputs })}
-                  />
-                ))}
               </>
             )}
           </div>
-        </section>
-      </main>
-    </div>
+          <RunBar
+            functions={callable}
+            state={run}
+            busy={busy === 'run'}
+            error={runError}
+            onChange={setRun}
+            onRun={() => {
+              const chosen = callable.find((item) => item.name === run.name) ?? callable[0]
+              if (chosen) execute(chosen.name, run.inputs, false)
+            }}
+          />
+        </main>
+        <Verdict
+          reports={reports}
+          mode={mode}
+          program={doc.failure ? null : doc.program}
+          lines={checked?.lines ?? {}}
+          lang={lang}
+          stale={stale}
+          busy={busy === 'verify'}
+          error={error}
+          expected={example?.expected ?? null}
+          missing={missing}
+          open={open}
+          hot={hot}
+          onOpen={setOpen}
+          onHot={setHot}
+          onVerify={verify}
+          onReplay={(name, inputs) => execute(name, inputs, true)}
+          onJump={reveal}
+        />
+      </div>
+      {view === 'blocks' && (
+        <button className="fab" aria-label="Добавить блок" onClick={() => setSheet(true)}>
+          <Plus />
+        </button>
+      )}
+      <Examples
+        examples={examples}
+        current={exampleId}
+        error={libraryError}
+        open={drawer}
+        onClose={() => setDrawer(false)}
+        onLoad={openExample}
+        onEmpty={openEmpty}
+      />
+      <div className={'scrim' + (sheet ? ' open' : '')} onClick={() => setSheet(false)} />
+      <div className={'sheet' + (sheet ? ' open' : '')}>
+        <div className="grab" />
+        <div className="pal-cols">
+          <Palette
+            lang={lang}
+            onPick={(kind) => {
+              setSheet(false)
+              pick(kind)
+            }}
+          />
+        </div>
+        <p className="pal-note">Нажмите на блок, и он встанет после выделенного</p>
+      </div>
+      <div className={'toast' + (toast ? ' on' : '')} role="status">
+        {toast}
+      </div>
+    </>
   )
 }
