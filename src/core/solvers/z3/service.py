@@ -61,7 +61,7 @@ class Z3Solver(Solver):
             if result == z3.unsat:
                 return Proved()
             if result == z3.unknown:
-                return Unknown(solver.reason_unknown())
+                return Unknown(_unknown_reason(solver.reason_unknown(), deadline))
             model = solver.model()
             if not translator.has_quantified_gcd:
                 facts = missing_gcd_facts(model, translator.gcd, translator.ground_gcd_calls)
@@ -142,6 +142,15 @@ class Z3Solver(Solver):
         if z3.is_rational_value(value):
             return Fraction(_integer(value.numerator()), _integer(value.denominator()))
         return Unknown("Z3 вернул алгебраическое значение для рациональной переменной")
+
+
+def _unknown_reason(reason: str, deadline: float | None) -> str:
+    """Report every expired Z3 time limit with the canonical ``timeout`` reason."""
+    if reason == "timeout":
+        return "timeout"
+    if deadline is not None and (reason == "canceled" or monotonic() >= deadline):
+        return "timeout"
+    return reason
 
 
 def _integer(value: z3.IntNumRef) -> int:
