@@ -62,3 +62,32 @@ def test_missing_source_file_is_reported(tmp_path: Path) -> None:
 
     with pytest.raises(ExampleCatalogError):
         ProgramRepository(tmp_path).list_all()
+
+
+@pytest.mark.parametrize(
+    "catalog",
+    [
+        "example = [1]",
+        'example = ["x"]',
+        "example = [true]",
+        "example = [[1]]",
+        "example = 1",
+        '[[example]]\nid = 1\nfile = "x"\nexpected = "proved"',
+        '[[example]]\nid = "x"\nfile = ["x"]\nexpected = "proved"',
+        '[[example]]\nid = "x"\nfile = "x"\nexpected = [1]',
+        '[[example]]\nid = "x"\nfile = "x"\nexpected = "proved"\ntitle = 1',
+        '[[example]]\nid = "x"\nfile = "x"\nexpected = "proved"\ndescription = false',
+        '[[example]]\nid = "x"\nfile = "x"\nexpected = "proved"\nfailing = "x/entry"',
+        '[[example]]\nid = "x"\nfile = "x"\nexpected = "proved"\nfailing = [1]',
+        '[[example]]\nfile = "x"\nexpected = "proved"',
+    ],
+)
+@pytest.mark.parametrize("lookup", [False, True])
+def test_malformed_catalog_entries_have_domain_errors(
+    tmp_path: Path, catalog: str, lookup: bool
+) -> None:
+    (tmp_path / "expected.toml").write_text(catalog, encoding="utf-8")
+    repository = ProgramRepository(tmp_path)
+    operation = (lambda: repository.get("missing")) if lookup else repository.list_all
+    with pytest.raises(ExampleCatalogError, match=r"expected\.toml"):
+        operation()
