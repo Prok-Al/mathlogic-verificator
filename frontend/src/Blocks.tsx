@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { GripVertical, X } from 'lucide-react'
+import { GripVertical, Plus, X } from 'lucide-react'
 import type { Condition } from './api'
 import { StatusGlyph } from './icons'
 import {
@@ -370,58 +370,66 @@ export function Blocks(props: Props) {
     )
   }
 
-  function declarations(func: Func, name: 'params' | 'results', add: string) {
+  function declarations(func: Func, name: 'params' | 'results', what: string) {
+    const items = func[name]
     const change = (index: number, patch: Partial<Decl>) =>
       edit(func.id, (current) => ({
         ...current,
-        [name]: func[name].map((item, at) => (at === index ? { ...item, ...patch } : item)),
+        [name]: items.map((item, at) => (at === index ? { ...item, ...patch } : item)),
       }))
     const free = (name === 'params' ? 'abcdefgh' : 'rstuvw')
       .split('')
       .find((letter) => !variables(func).includes(letter))
     return (
-      <>
-        <span className="op">(</span>
-        {func[name].map((item, index) => (
-          <span className="chip" key={index}>
-            {index > 0 && <span className="op">,</span>}
-            <Slot
-              className="ident"
-              value={item.name}
-              placeholder="имя"
-              flagged={showEmpty}
-              onFocus={() => props.onSelect(func.id)}
-              onInput={(text) => change(index, { name: text.trim() })}
-            />
-            <span className="op">:</span>
-            {typeSelect(item.type, (type) => change(index, { type }))}
-            <button
-              className="rm"
-              title="Убрать"
-              onClick={() =>
-                edit(func.id, (current) => ({
-                  ...current,
-                  [name]: func[name].filter((_, at) => at !== index),
-                }))
-              }
-            >
-              ×
-            </button>
+      <span className="sig">
+        {items.map((item, index) => (
+          <span className="decl" key={index}>
+            {index === 0 && <span className="op">(</span>}
+            <span className="chip">
+              <Slot
+                className="ident"
+                value={item.name}
+                placeholder="имя"
+                flagged={showEmpty}
+                onFocus={() => props.onSelect(func.id)}
+                onInput={(text) => change(index, { name: text.trim() })}
+              />
+              <span className="op">:</span>
+              {typeSelect(item.type, (type) => change(index, { type }))}
+              <button
+                className="rm"
+                title={`Убрать ${what}${item.name ? ` «${item.name}»` : ''}`}
+                onClick={() =>
+                  edit(func.id, (current) => ({
+                    ...current,
+                    [name]: items.filter((_, at) => at !== index),
+                  }))
+                }
+              >
+                <X />
+              </button>
+            </span>
+            {index < items.length - 1 && <span className="op">,</span>}
           </span>
         ))}
-        <button
-          className="addp"
-          onClick={() =>
-            edit(func.id, (current) => ({
-              ...current,
-              [name]: [...func[name], { name: free ?? 'z', type: 'int' }],
-            }))
-          }
-        >
-          + {add}
-        </button>
-        <span className="op">)</span>
-      </>
+        <span className="decl">
+          {!items.length && <span className="op">(</span>}
+          <button
+            className="addp"
+            title={`Добавить ${what}`}
+            aria-label={`Добавить ${what}`}
+            onClick={() =>
+              edit(func.id, (current) => ({
+                ...current,
+                [name]: [...items, { name: free ?? 'z', type: 'int' }],
+              }))
+            }
+          >
+            <Plus />
+          </button>
+          <span className="op">)</span>
+        </span>
+      </span>
     )
   }
 
@@ -501,10 +509,11 @@ export function Blocks(props: Props) {
                   <>
                     <span className="kw">{word('else')}</span>
                     <button
-                      className="addp"
+                      className="rm-else"
+                      title={`Убрать ветку «${word('else')}»`}
                       onClick={() => edit(block.id, (current) => ({ ...current, otherwise: null }))}
                     >
-                      убрать
+                      <X />
                     </button>
                   </>
                 ) : (
@@ -562,8 +571,10 @@ export function Blocks(props: Props) {
               <span className="kw">{word('function')}</span>
               {field(block, 'name', 'имя', { className: 'ident' })}
               {declarations(block, 'params', 'параметр')}
-              <span className="kw">{word('returns')}</span>
-              {declarations(block, 'results', 'результат')}
+              <span className="group">
+                <span className="kw">{word('returns')}</span>
+                {declarations(block, 'results', 'результат')}
+              </span>
             </div>
             <div className="fsec pre">
               <div className="slbl">
