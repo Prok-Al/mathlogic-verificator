@@ -49,6 +49,7 @@ interface Checked {
   reports: Reports
   source: string
   lines: Record<string, number>
+  program: Program | null
 }
 
 const empty: Doc = { program: { items: [], lang: 'ru' }, text: null, failure: null }
@@ -194,7 +195,12 @@ export function App() {
       (results) => {
         const next: Reports = {}
         names.forEach((name, index) => (next[name] = results[index]))
-        setChecked({ reports: next, source: text, lines: program ? linesIn(program, text) : {} })
+        setChecked({
+          reports: next,
+          source: text,
+          lines: program ? linesIn(program, text) : {},
+          program,
+        })
         setStale(false)
         const doubtful = results[0].functions
           .flatMap((item) => item.conditions)
@@ -693,7 +699,7 @@ export function App() {
         <Verdict
           reports={reports}
           mode={mode}
-          program={doc.failure ? null : doc.program}
+          program={checked?.program ?? null}
           lines={checked?.lines ?? {}}
           lang={lang}
           stale={stale}

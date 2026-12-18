@@ -256,7 +256,8 @@ h2.skel{display:flex;align-items:center;height:28px}
 .call .arg{display:inline-flex;align-items:center;gap:4px}
 .call select.fn{font-weight:500}
 .call label{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 4px 0 12px;border-radius:8px;background:var(--raised)}
-.call label span{color:var(--text-3)}
+.call label span{color:var(--text-2)}
+.call input::placeholder{color:rgba(23,23,23,.32)}
 .call input{min-width:4ch;height:28px;padding:0 4px;border:0;outline:0;background:none;font:400 16px/24px var(--mono)}
 .call label:focus-within{background:var(--card);box-shadow:0 0 0 2px var(--accent)}
 .runres{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
@@ -370,6 +371,8 @@ h2.skel{display:flex;align-items:center;height:28px}
 
 .toast{position:fixed;z-index:70;left:50%;bottom:24px;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:8px;background:var(--text);color:#fff;font-size:13px;line-height:20px;opacity:0;transform:translateX(-50%) translateY(8px);transition:opacity .2s var(--ease),transform .2s var(--ease);pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
+
+.op,.sel-t,.helper button,.code .keys button,.call,.call input,.runres .out,.v-meta,.v-sent .val,.cex span,.smt,.raw,kbd{font-variant-ligatures:none}
 
 @media (max-width:1320px){
   .seg-lbl{display:none}
