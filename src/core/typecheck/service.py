@@ -88,7 +88,9 @@ class _Checker:
                 self.error(decl, f"Переменная '{decl.name}' уже объявлена")
             else:
                 self.env[decl.name] = decl.type
-        for spec in (*function.requires, *function.ensures):
+        for spec in function.requires:
+            self.expect(spec, Type.BOOL, annotation=True, parameters_only=True)
+        for spec in function.ensures:
             self.expect(spec, Type.BOOL, annotation=True)
         self.command(function.body)
 
@@ -97,8 +99,19 @@ class _Checker:
             self.error(node, f"Переменная '{name}' не объявлена")
         return self.env.get(name)
 
-    def expect(self, expr: Expr, expected: Type | None, *, annotation: bool) -> None:
-        self.require(expr, self.infer(expr, annotation=annotation), expected)
+    def expect(
+        self,
+        expr: Expr,
+        expected: Type | None,
+        *,
+        annotation: bool,
+        parameters_only: bool = False,
+    ) -> None:
+        self.require(
+            expr,
+            self.infer(expr, annotation=annotation, parameters_only=parameters_only),
+            expected,
+        )
 
     def require(self, expr: Expr, actual: Type | None, expected: Type | None) -> None:
         if expected is None or actual is None or expected == actual:
@@ -126,10 +139,12 @@ class _Checker:
                 self.expect(condition, Type.BOOL, annotation=False)
                 self.command(then_branch)
                 self.command(else_branch)
-            case While(condition, invariants, _, body):
+            case While(condition, invariants, variant, body):
                 self.expect(condition, Type.BOOL, annotation=False)
                 for invariant in invariants:
                     self.expect(invariant, Type.BOOL, annotation=True)
+                if variant is not None:
+                    self.expect(variant, Type.INT, annotation=True)
                 self.command(body)
             case Assert(condition) | Assume(condition):
                 self.expect(condition, Type.BOOL, annotation=True)
@@ -141,7 +156,7 @@ class _Checker:
             self.error(cmd, f"Нельзя присваивать параметру '{cmd.target}'")
         return self.lookup(cmd, cmd.target)
 
-    def infer(self, expr: Expr, *, annotation: bool) -> Type | None:
+    def infer(self, expr: Expr, *, annotation: bool, parameters_only: bool = False) -> Type | None:
         """Infer each shared node once per scope, isolating quantified variables."""
         bound: Counter[str] = Counter()
         types: dict[int, Type | None] = {}
@@ -198,6 +213,15 @@ class _Checker:
                     kind = Type.BOOL
                 case Var(name):
                     kind = Type.INT if bound[name] else self.lookup(node, name)
+                    if (
+                        parameters_only
+                        and not bound[name]
+                        and name in self.env
+                        and name not in self.params
+                    ):
+                        self.error(
+                            node, "В предусловии можно использовать только параметры функции"
+                        )
                 case UnaryOp(UnaryOperator.NOT, operand):
                     check(operand, Type.BOOL)
                     kind = Type.BOOL

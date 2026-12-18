@@ -68,16 +68,25 @@ class VerifierService:
         backend = self._solvers.get(solver)
         try:
             program = self._load(source)
-        except VerificatorError as error:
+            functions = [self._verify_function(function, backend) for function in program.functions]
+            return VerificationReport(solver=backend.name, functions=functions, errors=[])
+        except (VerificatorError, RecursionError) as error:
             return VerificationReport(solver=backend.name, functions=[], errors=_diagnostics(error))
-        functions = [self._verify_function(function, backend) for function in program.functions]
-        return VerificationReport(solver=backend.name, functions=functions, errors=[])
 
     def run(self, source: str, function_name: str, inputs: Mapping[str, str]) -> RunReport:
         try:
             function = _find_function(self._load(source), function_name)
             result = self._interpreter.run(function, _parse_inputs(function, inputs))
-        except VerificatorError as error:
+            return RunReport(
+                function=function_name,
+                outputs=_format_values(result.outputs),
+                stop_reason=result.stop_reason,
+                quantifier_notice=_quantifier_notice(result.max_quantifier_radius),
+                violation=ViolationSchema.from_domain(result.violation),
+                steps=result.steps,
+                errors=[],
+            )
+        except (VerificatorError, RecursionError) as error:
             return RunReport(
                 function=function_name,
                 outputs={},
@@ -85,15 +94,6 @@ class VerifierService:
                 steps=0,
                 errors=_diagnostics(error),
             )
-        return RunReport(
-            function=function_name,
-            outputs=_format_values(result.outputs),
-            stop_reason=result.stop_reason,
-            quantifier_notice=_quantifier_notice(result.max_quantifier_radius),
-            violation=ViolationSchema.from_domain(result.violation),
-            steps=result.steps,
-            errors=[],
-        )
 
     def _load(self, source: str) -> Program:
         program = self._parser.parse(source)
@@ -230,5 +230,13 @@ def _polynomial_previews(model: Mapping[str, Value], limit: int | None) -> dict[
     return previews
 
 
-def _diagnostics(error: VerificatorError) -> list[DiagnosticSchema]:
+def _diagnostics(error: VerificatorError | RecursionError) -> list[DiagnosticSchema]:
+    if isinstance(error, RecursionError):
+        return [
+            DiagnosticSchema(
+                message="Превышена допустимая глубина вложенности программы. "
+                "Уменьшите вложенность блоков или выражений.",
+                span=None,
+            )
+        ]
     return [DiagnosticSchema.from_domain(diagnostic) for diagnostic in error.diagnostics]

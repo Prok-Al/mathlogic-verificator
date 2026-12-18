@@ -71,12 +71,10 @@ def test_bounded_run_and_counterexample_explain_the_range(client: TestClient) ->
     assert run["quantifier_notice"] in entry["explanation"]["message"]
 
 
-def test_replay_limit_preserves_verdict(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VERIFICATOR_QUANTIFIER_MAX_ITERATIONS", "10")
+def test_replay_limit_preserves_verdict() -> None:
     source = "function f(n: int) returns () requires n == 1000 ensures forall k: int :: k <= n {}"
-    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    with TestClient(create_app(settings=Settings(quantifier_max_iterations=10))) as client:
+        verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
     entry = verify["functions"][0]["conditions"][0]
     assert entry["status"] == "failed"
     assert entry["counterexample"] == {"n": "1000"}
@@ -133,3 +131,55 @@ def test_unavailable_module_returns_diagnostic(
 
     assert response.status_code == 501
     assert "недоступна" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "function f(x: int) returns (r: int) requires r == x*x ensures r == x*x { skip; }",
+        "function f(x: int) returns (r: int) "
+        "requires t == 5 ensures r == 5 { var t: int; r := t; }",
+    ],
+)
+def test_requires_non_parameters_are_rejected_by_both_endpoints(
+    client: TestClient, source: str
+) -> None:
+    verification = client.post("/api/verify", json={"source": source}).json()
+    execution = client.post(
+        "/api/run", json={"source": source, "function": "f", "inputs": {"x": "0"}}
+    ).json()
+    assert verification["functions"] == []
+    assert verification["errors"] == execution["errors"]
+    assert "только параметры функции" in verification["errors"][0]["message"]
+
+
+@pytest.mark.parametrize("endpoint", ["verify", "run"])
+@pytest.mark.parametrize(
+    ("block", "depth"),
+    [("if (true) {", 600), ("while (false) invariant true {", 400)],
+)
+def test_deep_program_returns_diagnostic_instead_of_server_error(
+    client: TestClient, endpoint: str, block: str, depth: int
+) -> None:
+    source = "function f() returns () {" + block * depth + "skip;" + "}" * depth + "}"
+    payload = {"source": source}
+    if endpoint == "run":
+        payload["function"] = "f"
+
+    response = client.post(f"/api/{endpoint}", json=payload)
+
+    assert response.status_code == 200
+    report = response.json()
+    if endpoint == "run" and block.startswith("while"):
+        assert report["errors"] == []
+        assert report["steps"] == 1
+    else:
+        assert len(report["errors"]) == 1
+        assert "глубина вложенности" in report["errors"][0]["message"]
+        assert report["errors"][0]["span"] is None
+        if endpoint == "verify":
+            assert report["functions"] == []
+        else:
+            assert report["outputs"] == {}
+            assert report["violation"] is None
+            assert report["steps"] == 0

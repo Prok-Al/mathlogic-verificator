@@ -32,18 +32,33 @@ class ProgramRepository:
         entries = data.get("example", [])
         if not isinstance(entries, list):
             raise ExampleCatalogError(f"{catalog}: ожидался массив таблиц [[example]]")
+        for index, entry in enumerate(entries, start=1):
+            if not isinstance(entry, dict):
+                raise ExampleCatalogError(f"{catalog}: запись {index}: ожидалась таблица примера")
+            for field in ("id", "file", "expected", "title", "description"):
+                if field in ("title", "description") and field not in entry:
+                    continue
+                if not isinstance(entry.get(field), str):
+                    raise ExampleCatalogError(
+                        f"{catalog}: запись {index}: поле '{field}' должно быть строкой"
+                    )
+            failing = entry.get("failing", [])
+            if not isinstance(failing, list) or not all(isinstance(item, str) for item in failing):
+                raise ExampleCatalogError(
+                    f"{catalog}: запись {index}: поле 'failing' должно быть массивом строк"
+                )
         return entries
 
     def _load(self, entry: dict[str, Any]) -> ExampleProgram:
         try:
-            relative_path = str(entry["file"])
+            relative_path = entry["file"]
             return ExampleProgram(
-                id=str(entry["id"]),
+                id=entry["id"],
                 file=relative_path,
-                title=str(entry.get("title", entry["id"])),
-                description=str(entry.get("description", "")),
+                title=entry.get("title", entry["id"]),
+                description=entry.get("description", ""),
                 expected=ExpectedVerdict(entry["expected"]),
-                failing=tuple(str(item) for item in entry.get("failing", [])),
+                failing=tuple(entry.get("failing", [])),
                 source=(self._examples_dir / relative_path).read_text(encoding="utf-8"),
             )
         except (KeyError, ValueError, OSError) as error:

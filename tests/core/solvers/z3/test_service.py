@@ -21,6 +21,7 @@ from core.lang.models import (
     BinaryOperator as Op,
 )
 from core.solvers.models import Failed, Proved, Unknown
+from core.solvers.z3 import service
 from core.solvers.z3.service import Z3Solver
 from core.solvers.z3.translator import Translator
 from core.vc.models import VcKind, VerificationCondition
@@ -185,3 +186,53 @@ def test_irrational_model_is_not_reported_as_a_rational_counterexample() -> None
 def test_polynomial_variables_have_nonnegative_length() -> None:
     formula = BinaryOp(Op.GE, Call(Builtin.LEN, (Var("p"),)), IntLit(0))
     assert Z3Solver(5_000, 16).check(condition(formula), {"p": Type.POLY}) == Proved()
+
+
+def scripted_unknown(monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
+    class UnknownSolver(z3.Solver):
+        def check(self, *assumptions):
+            return z3.unknown
+
+        def reason_unknown(self) -> str:
+            return reason
+
+    monkeypatch.setattr(z3, "Solver", UnknownSolver)
+
+
+@pytest.mark.parametrize("reason", ["timeout", "canceled"])
+def test_expired_time_limit_has_canonical_reason(
+    monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    scripted_unknown(monkeypatch, reason)
+    assert Z3Solver(5_000, 16).check(condition(BoolLit(True)), {}) == Unknown("timeout")
+
+
+def test_any_unknown_after_deadline_is_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter([0.0, 0.0, 6.0])
+    monkeypatch.setattr(service, "monotonic", lambda: next(clock))
+    scripted_unknown(monkeypatch, "interrupted from keyboard")
+    assert Z3Solver(5_000, 16).check(condition(BoolLit(True)), {}) == Unknown("timeout")
+
+
+def test_cancellation_without_time_limit_keeps_solver_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripted_unknown(monkeypatch, "canceled")
+    assert Z3Solver(0, 16).check(condition(BoolLit(True)), {}) == Unknown("canceled")
+
+
+def test_other_unknown_reason_is_preserved_before_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripted_unknown(monkeypatch, "incomplete quantifiers")
+    verdict = Z3Solver(5_000, 16).check(condition(BoolLit(True)), {})
+    assert verdict == Unknown("incomplete quantifiers")
+
+
+def test_real_gcd_does_not_expose_timeout_cancellation() -> None:
+    a, b = Var("a"), Var("b")
+    left = Call(Builtin.GCD, (a, b))
+    right = Call(Builtin.GCD, (BinaryOp(Op.ADD, a, b), b))
+    vc = condition(BinaryOp(Op.EQ, left, right))
+    verdict = Z3Solver(200, 16).check(vc, {"a": Type.INT, "b": Type.INT})
+    assert verdict in (Proved(), Unknown("timeout"))

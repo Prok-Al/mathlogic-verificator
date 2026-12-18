@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.routes import router
 from core.lang.exceptions import VerificatorError
-from core.library.exceptions import ExampleNotFoundError
+from core.library.exceptions import ExampleCatalogError, ExampleNotFoundError
 from core.verifier.dependencies import create_async_container
 from shared.config import Settings, get_settings
 
@@ -20,7 +20,7 @@ def create_app(
     settings: Settings | None = None,
 ) -> FastAPI:
     resolved_settings = settings or get_settings()
-    resolved_container = container or create_async_container()
+    resolved_container = container or create_async_container(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -30,6 +30,7 @@ def create_app(
     app = FastAPI(title="mathlogic-verificator", lifespan=lifespan)
     app.include_router(router)
     app.add_exception_handler(ExampleNotFoundError, _not_found_handler)
+    app.add_exception_handler(ExampleCatalogError, _bad_request_handler)
     app.add_exception_handler(VerificatorError, _bad_request_handler)
     app.add_exception_handler(NotImplementedError, _unavailable_handler)
     setup_dishka(resolved_container, app)

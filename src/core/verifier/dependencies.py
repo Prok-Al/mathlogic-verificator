@@ -3,6 +3,7 @@ from dishka import (
     Container,
     Provider,
     Scope,
+    from_context,
     make_async_container,
     make_container,
     provide,
@@ -31,9 +32,7 @@ class CoreProvider(Provider):
     dpll_solver = provide(DpllSolver)
     verifier = provide(VerifierService)
 
-    @provide
-    def settings(self) -> Settings:
-        return Settings()
+    settings = from_context(provides=Settings, scope=Scope.APP)
 
     @provide
     def z3_solver(self, settings: Settings) -> Z3Solver:
@@ -59,9 +58,9 @@ class CoreProvider(Provider):
         return ProgramRepository(settings.examples_dir)
 
 
-def create_container() -> Container:
-    return make_container(CoreProvider())
+def create_container(settings: Settings | None = None) -> Container:
+    return make_container(CoreProvider(), context={Settings: settings or Settings()})
 
 
-def create_async_container() -> AsyncContainer:
-    return make_async_container(CoreProvider())
+def create_async_container(settings: Settings | None = None) -> AsyncContainer:
+    return make_async_container(CoreProvider(), context={Settings: settings or Settings()})

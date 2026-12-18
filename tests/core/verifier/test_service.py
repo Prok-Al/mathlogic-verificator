@@ -1,3 +1,4 @@
+from dataclasses import replace
 from fractions import Fraction
 
 import pytest
@@ -9,14 +10,19 @@ from core.lang.exceptions import Diagnostic, VerificatorError
 from core.lang.models import (
     BinaryOp,
     BinaryOperator,
+    BoolLit,
+    Command,
     Function,
+    If,
     IntLit,
     Program,
     Seq,
+    Skip,
     Span,
     Type,
     Var,
     VarDecl,
+    While,
 )
 from core.parser.exceptions import ParseError
 from core.parser.service import ParserService
@@ -263,3 +269,158 @@ def test_run_reports_unknown_function() -> None:
     report = make_service([], {}).run("source", "g", {})
 
     assert report.errors[0].message == "Функция 'g' не найдена в программе"
+
+
+class ProgramParser(ParserService):
+    def __init__(self, program: Program) -> None:
+        self._program = program
+
+    def parse(self, source: str) -> Program:
+        return self._program
+
+
+def nested_program(kind: str, depth: int) -> Program:
+    body: Command = Skip()
+    for _ in range(depth):
+        if kind == "if":
+            body = If(BoolLit(True), Seq((body,)), Skip())
+        else:
+            body = While(BoolLit(False), (BoolLit(True),), None, Seq((body,)))
+    return Program((replace(FUNCTION, params=(), returns=(), body=Seq((body,))),))
+
+
+def nested_service(kind: str, depth: int) -> VerifierService:
+    return VerifierService(
+        parser=ProgramParser(nested_program(kind, depth)),
+        type_checker=TypeChecker(),
+        vc_generator=VcGenerator(WpCalculator()),
+        solvers=SolverRegistry([FakeSolver({"f/entry": Proved()})]),
+        interpreter=Interpreter(max_steps=1000, quantifier_range=1),
+    )
+
+
+@pytest.mark.parametrize(("kind", "depth"), [("if", 600), ("while", 400)])
+def test_verify_reports_deep_ast_without_a_verdict(kind: str, depth: int) -> None:
+    report = nested_service(kind, depth).verify("source", "fake")
+
+    assert report.functions == []
+    assert len(report.errors) == 1
+    assert "глубина вложенности" in report.errors[0].message
+    assert report.errors[0].span is None
+
+
+def test_run_reports_deep_ast_without_outputs() -> None:
+    report = nested_service("if", 600).run("source", "f", {})
+
+    assert report.outputs == {}
+    assert report.violation is None
+    assert report.steps == 0
+    assert len(report.errors) == 1
+    assert "глубина вложенности" in report.errors[0].message
+
+
+def test_run_can_execute_deep_while_ast_when_no_recursion_limit_is_hit() -> None:
+    report = nested_service("while", 400).run("source", "f", {})
+
+    assert report.errors == []
+    assert report.violation is None
+    assert report.steps == 1
+
+
+def test_shallow_ast_still_verifies_and_runs() -> None:
+    service = nested_service("if", 10)
+
+    verified = service.verify("source", "fake")
+    executed = service.run("source", "f", {})
+
+    assert verified.errors == []
+    assert verified.functions[0].status == "proved"
+    assert executed.errors == []
+    assert executed.steps == 11
+
+
+def raise_recursion(*_args: object, **_kwargs: object) -> None:
+    raise RecursionError("internal recursion details")
+
+
+@pytest.mark.parametrize(
+    ("target", "method"),
+    [
+        (FakeParser, "parse"),
+        (FakeTypeChecker, "check"),
+        (FakeVcGenerator, "generate"),
+        (FakeSolver, "check"),
+        (FakeInterpreter, "run"),
+        (verifier_module, "to_text"),
+        (verifier_module, "format_value"),
+    ],
+)
+def test_verify_handles_recursion_across_the_pipeline(
+    monkeypatch: pytest.MonkeyPatch, target: object, method: str
+) -> None:
+    entry = condition(VcKind.ENTRY, "entry")
+    interpreter = FakeInterpreter(
+        ExecutionResult(outputs={"r": 6}, final_state={}, violation=None, steps=7)
+    )
+    service = make_service([entry], {entry.id: Failed({"a": 1, "b": 2})}, interpreter)
+    monkeypatch.setattr(target, method, raise_recursion)
+
+    report = service.verify("source", "fake")
+
+    assert report.solver == "fake"
+    assert report.functions == []
+    assert len(report.errors) == 1
+    assert "глубина вложенности" in report.errors[0].message
+    assert "internal recursion details" not in report.errors[0].message
+
+
+@pytest.mark.parametrize(
+    ("target", "method"),
+    [
+        (FakeParser, "parse"),
+        (FakeTypeChecker, "check"),
+        (FakeInterpreter, "run"),
+        (verifier_module, "parse_value"),
+        (verifier_module, "format_value"),
+    ],
+)
+def test_run_handles_recursion_across_the_pipeline(
+    monkeypatch: pytest.MonkeyPatch, target: object, method: str
+) -> None:
+    interpreter = FakeInterpreter(
+        ExecutionResult(outputs={"r": 6}, final_state={}, violation=None, steps=7)
+    )
+    service = make_service([], {}, interpreter)
+    monkeypatch.setattr(target, method, raise_recursion)
+
+    report = service.run("source", "f", {"a": "1", "b": "2"})
+
+    assert report.function == "f"
+    assert report.outputs == {}
+    assert report.violation is None
+    assert report.stop_reason is None
+    assert report.quantifier_notice is None
+    assert report.steps == 0
+    assert len(report.errors) == 1
+    assert "глубина вложенности" in report.errors[0].message
+
+
+def test_recursion_discards_already_verified_functions(monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = condition(VcKind.ENTRY, "entry")
+    service = make_service(
+        [entry],
+        {entry.id: Proved()},
+        parser=ProgramParser(Program((FUNCTION, replace(FUNCTION, name="g")))),
+    )
+
+    def generate(function: Function) -> list[VerificationCondition]:
+        if function.name == "g":
+            raise RecursionError
+        return [entry]
+
+    monkeypatch.setattr(FakeVcGenerator, "generate", lambda _self, function: generate(function))
+
+    report = service.verify("source", "fake")
+
+    assert report.functions == []
+    assert "глубина вложенности" in report.errors[0].message
