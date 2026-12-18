@@ -20,7 +20,7 @@ def create_app(
     settings: Settings | None = None,
 ) -> FastAPI:
     resolved_settings = settings or get_settings()
-    resolved_container = container or create_async_container()
+    resolved_container = container or create_async_container(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

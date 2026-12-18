@@ -71,12 +71,10 @@ def test_bounded_run_and_counterexample_explain_the_range(client: TestClient) ->
     assert run["quantifier_notice"] in entry["explanation"]["message"]
 
 
-def test_replay_limit_preserves_verdict(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VERIFICATOR_QUANTIFIER_MAX_ITERATIONS", "10")
+def test_replay_limit_preserves_verdict() -> None:
     source = "function f(n: int) returns () requires n == 1000 ensures forall k: int :: k <= n {}"
-    verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
+    with TestClient(create_app(settings=Settings(quantifier_max_iterations=10))) as client:
+        verify = client.post("/api/verify", json={"source": source, "solver": "z3"}).json()
     entry = verify["functions"][0]["conditions"][0]
     assert entry["status"] == "failed"
     assert entry["counterexample"] == {"n": "1000"}
