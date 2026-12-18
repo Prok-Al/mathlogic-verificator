@@ -151,3 +151,35 @@ def test_requires_non_parameters_are_rejected_by_both_endpoints(
     assert verification["functions"] == []
     assert verification["errors"] == execution["errors"]
     assert "только параметры функции" in verification["errors"][0]["message"]
+
+
+@pytest.mark.parametrize("endpoint", ["verify", "run"])
+@pytest.mark.parametrize(
+    ("block", "depth"),
+    [("if (true) {", 600), ("while (false) invariant true {", 400)],
+)
+def test_deep_program_returns_diagnostic_instead_of_server_error(
+    client: TestClient, endpoint: str, block: str, depth: int
+) -> None:
+    source = "function f() returns () {" + block * depth + "skip;" + "}" * depth + "}"
+    payload = {"source": source}
+    if endpoint == "run":
+        payload["function"] = "f"
+
+    response = client.post(f"/api/{endpoint}", json=payload)
+
+    assert response.status_code == 200
+    report = response.json()
+    if endpoint == "run" and block.startswith("while"):
+        assert report["errors"] == []
+        assert report["steps"] == 1
+    else:
+        assert len(report["errors"]) == 1
+        assert "глубина вложенности" in report["errors"][0]["message"]
+        assert report["errors"][0]["span"] is None
+        if endpoint == "verify":
+            assert report["functions"] == []
+        else:
+            assert report["outputs"] == {}
+            assert report["violation"] is None
+            assert report["steps"] == 0
