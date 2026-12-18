@@ -11,6 +11,7 @@ import type {
 } from './api'
 import { breakdown, type Item } from './conditions'
 import { StatusGlyph } from './icons'
+import { VerdictSkeleton } from './Skeleton'
 import { display, translate, type Func, type Lang, type Program } from './syntax'
 import { blockAt, functions } from './tree'
 import {
@@ -35,6 +36,7 @@ interface Props {
   lang: Lang
   stale: boolean
   busy: boolean
+  booting: boolean
   error: string
   expected: Status | null
   missing: number
@@ -377,19 +379,18 @@ export function Verdict(props: Props) {
         </p>
       </>
     )
+  else if (!primary && busy) content = <VerdictSkeleton late={!props.booting} />
   else if (!primary)
     content = (
       <>
         <div className="v-head t-idle">
-          <div className="v-label">{busy ? 'Проверяю' : 'Не проверено'}</div>
+          <div className="v-label">Не проверено</div>
           <div className="v-note">Вердикт появится здесь и останется на месте</div>
         </div>
-        {!busy && (
-          <p className="idle-p">
-            Нажмите «Проверить» или <kbd>Ctrl</kbd>
-            <kbd>Enter</kbd>
-          </p>
-        )}
+        <p className="idle-p">
+          Нажмите «Проверить» или <kbd>Ctrl</kbd>
+          <kbd>Enter</kbd>
+        </p>
         {expected && (
           <p className="idle-p">
             Для этого примера ожидается: {expected === 'proved' ? 'доказано' : 'ошибка'}
@@ -509,7 +510,13 @@ export function Verdict(props: Props) {
       )
     })
   return (
-    <aside className={'col verdict' + (stale && primary ? ' stale' : '')} aria-live="polite">
+    <aside
+      className={
+        'col verdict' + (stale && primary ? ' stale' : '') + (busy && primary ? ' checking' : '')
+      }
+      aria-live="polite"
+      aria-busy={busy}
+    >
       {stale && primary && (
         <div className="v-banner">
           <span>Программа изменена после проверки. Вердикт относится к прежней версии.</span>
