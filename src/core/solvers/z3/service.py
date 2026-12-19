@@ -10,7 +10,7 @@ from core.solvers.base import Solver
 from core.solvers.models import Failed, Proved, Unknown, Value, Verdict
 from core.solvers.z3.axioms import (
     binary_gcd_rules,
-    gcd_rules,
+    ground_gcd_rules,
     missing_gcd_facts,
     quantified_gcd_rules,
 )
@@ -106,7 +106,7 @@ class Z3Solver(Solver):
                 *(
                     rule(translator.gcd, *call.children())
                     for call in sorted(translator.ground_gcd_calls, key=lambda term: term.get_id())
-                    for rule in (gcd_rules, binary_gcd_rules)
+                    for rule in (ground_gcd_rules, binary_gcd_rules)
                 )
             )
 

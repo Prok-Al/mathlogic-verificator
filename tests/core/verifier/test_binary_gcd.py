@@ -1,3 +1,5 @@
+import pytest
+
 from core.verifier.dependencies import create_container
 from core.verifier.service import VerifierService
 
@@ -38,9 +40,17 @@ function binary_gcd(a: int, b: int) returns (r: int)
 """
 
 
-def test_binary_gcd_preserves_scaled_gcd() -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        BINARY_GCD,
+        BINARY_GCD.replace("(x - y) div 2", "x mod y").replace("(y - x) div 2", "y mod x"),
+    ],
+    ids=["binary", "hybrid"],
+)
+def test_binary_gcd_preserves_scaled_gcd(source: str) -> None:
     with create_container() as container:
-        report = container.get(VerifierService).verify(BINARY_GCD, "z3")
+        report = container.get(VerifierService).verify(source, "z3")
     assert not report.errors
     (function,) = report.functions
     assert [condition.status for condition in function.conditions] == ["proved"] * 3

@@ -18,8 +18,20 @@ def gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.Bo
     )
 
 
+def ground_gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.BoolRef:
+    """Add order-preserving remainder steps without introducing recursive quantifier triggers."""
+    value = function(a, b)
+    return z3.And(
+        gcd_rules(function, a, b),
+        z3.Implies(
+            z3.And(a > 0, b > 0),
+            z3.And(value == function(a % b, b), value == function(a, b % a)),
+        ),
+    )
+
+
 def binary_gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.BoolRef:
-    """Instantiate Stein's identities only for ground calls to avoid recursive triggers."""
+    """Instantiate binary GCD steps only on ground calls to avoid recursive triggers."""
     value = function(a, b)
     even_a, even_b = a % 2 == 0, b % 2 == 0
     odd_pair = z3.And(z3.Not(even_a), z3.Not(even_b))
