@@ -18,6 +18,23 @@ def gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.Bo
     )
 
 
+def binary_gcd_rules(function: z3.FuncDeclRef, a: z3.ArithRef, b: z3.ArithRef) -> z3.BoolRef:
+    """Instantiate Stein's identities only for ground calls to avoid recursive triggers."""
+    value = function(a, b)
+    even_a, even_b = a % 2 == 0, b % 2 == 0
+    odd_pair = z3.And(z3.Not(even_a), z3.Not(even_b))
+    return z3.Implies(
+        z3.And(a > 0, b > 0),
+        z3.And(
+            z3.Implies(z3.And(even_a, even_b), value == 2 * function(a / 2, b / 2)),
+            z3.Implies(z3.And(even_a, z3.Not(even_b)), value == function(a / 2, b)),
+            z3.Implies(z3.And(z3.Not(even_a), even_b), value == function(a, b / 2)),
+            z3.Implies(z3.And(odd_pair, a >= b), value == function((a - b) / 2, b)),
+            z3.Implies(z3.And(odd_pair, b >= a), value == function(a, (b - a) / 2)),
+        ),
+    )
+
+
 def quantified_gcd_rules(function: z3.FuncDeclRef) -> z3.QuantifierRef:
     a = z3.FreshInt("gcd_a", ctx=function.ctx)
     b = z3.FreshInt("gcd_b", ctx=function.ctx)

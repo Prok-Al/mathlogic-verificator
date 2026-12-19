@@ -8,7 +8,12 @@ import z3
 from core.lang.models import Type
 from core.solvers.base import Solver
 from core.solvers.models import Failed, Proved, Unknown, Value, Verdict
-from core.solvers.z3.axioms import gcd_rules, missing_gcd_facts, quantified_gcd_rules
+from core.solvers.z3.axioms import (
+    binary_gcd_rules,
+    gcd_rules,
+    missing_gcd_facts,
+    quantified_gcd_rules,
+)
 from core.solvers.z3.translator import PolyTerm, Term, Translator
 from core.vc.models import VerificationCondition
 
@@ -99,8 +104,9 @@ class Z3Solver(Solver):
         else:
             solver.add(
                 *(
-                    gcd_rules(translator.gcd, *call.children())
-                    for call in translator.ground_gcd_calls
+                    rule(translator.gcd, *call.children())
+                    for call in sorted(translator.ground_gcd_calls, key=lambda term: term.get_id())
+                    for rule in (gcd_rules, binary_gcd_rules)
                 )
             )
 
